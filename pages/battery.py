@@ -1,567 +1,486 @@
 """
-Battery Characterization Page — Kyle & Jose Battery Characterization V1
+Battery Characterization Page — clean rebuild
+Follows Kyle & Jose Battery Characterization V1 Colab exactly.
 
-Store format per battery name:
-  store[bat_name] = {
-    "source":   "file" | "manual",
-    "selected": bool,
-    "runs": [{discharge_mA, charge_mA, energy_mWh, max_voltage, m, b, _csv_b64, _fname}, ...]
-  }
+Data source: Google Sheets CSV URLs fetched at runtime by the Dash server
+(runs locally on the user's machine, so Google Sheets is reachable).
 
-Rules:
-  - file batteries: deletable, NOT editable
-  - manual batteries: deletable AND editable
-  - all batteries: selectable / deselectable via checkboxes
-  - newly added batteries: auto-selected
-  - graphs update whenever store changes (selection, add, delete, edit)
+Column detection matches the Colab's find_col() helper:
+  time  → "time/s"
+  volt  → "Ewe/V"
+  curr  → "<I>/mA"
+
+Graphs:
+  Tab 1 – Capacity Curves   : V vs Q (mAh), one colour per discharge rate
+  Tab 2 – Voltage vs Time   : V vs t (s zeroed), discharge only
+  Tab 3 – Energy vs Power   : scatter + linear fit  E = m·P + b
+  Tab 4 – Summary Table     : one row per run
 """
 
-import base64, io
+import io, re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-import plotly.express as px
+import requests
 
 import dash
-from dash import dcc, html, Input, Output, State, callback, ctx, ALL
+from dash import dcc, html, Input, Output, State, callback
 import dash_bootstrap_components as dbc
-
-from data_engine import (
-    load_all_batteries, fit_battery_energy_model, NOMINAL_V,
-)
 
 dash.register_page(__name__, path="/battery", name="Battery", title="Battery Characterization")
 
-COLORS = px.colors.qualitative.Plotly
+# ── Battery catalogue ─────────────────────────────────────────────────────────
+# Key: "Display label"  →  Google Sheets CSV URL
+# Groups with the same prefix before the last space+number become one battery.
+BATTERY_URLS: dict[str, str] = {
+    "Powerstream 300mg 100mA": (
+        "https://docs.google.com/spreadsheets/d/e/"
+        "2PACX-1vT-ePNOrienMhNPNm-EMpMeQcIlcHRQ5JliV74yGICxAw_yUmN227IheSb1N7X4fMOVN6Hi0_CqVktP"
+        "/pub?gid=801839912&single=true&output=csv"
+    ),
+    "Powerstream 300mg 150mA": (
+        "https://docs.google.com/spreadsheets/d/e/"
+        "2PACX-1vRPGghzzrQr23vE295LtwRCLz1ozj3yrdxVM3bKTjgSwbW-MYmsd82W3JTs9XWigMKrSz9DF7IFsE8h"
+        "/pub?gid=838611397&single=true&output=csv"
+    ),
+    "Powerstream 300mg 200mA": (
+        "https://docs.google.com/spreadsheets/d/e/"
+        "2PACX-1vSMYZUD4EVdGIcXvzNzcI-6OKJ8RB40laGtZmxvKvFwQXMJQ_N2Vk3wX8aK728xtVOyPLU1y0NPc4RK"
+        "/pub?gid=312038024&single=true&output=csv"
+    ),
+}
+
+# Colours — one per discharge rate, consistent across all tabs
+COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b"]
+
+NOMINAL_V = 3.7  # V, used for power estimate fallback
 
 
-# ── Store helpers ─────────────────────────────────────────────────────────────
+# ── Data helpers (mirror Colab logic) ─────────────────────────────────────────
 
-def _build_initial_store() -> dict:
-    batteries = load_all_batteries()
-    store: dict[str, dict] = {}
-    for bat_name, runs in batteries.items():
-        fit = fit_battery_energy_model(runs)
-        run_list = []
-        for r in runs:
-            # Encode reconstructed CSV for file-based batteries
-            raw_b64 = None
-            try:
-                buf = io.BytesIO()
-                r["df_full"].to_csv(buf, index=False)
-                raw_b64 = base64.b64encode(buf.getvalue()).decode()
-            except Exception:
-                pass
-            run_list.append({
-                "discharge_mA": r["discharge_mA"],
-                "charge_mA":    r["charge_mA"],
-                "energy_mWh":   r["energy_mWh"],
-                "max_voltage":  r["max_voltage"],
-                "m":            fit["m"],
-                "b":            fit["b"],
-                "_csv_b64":     raw_b64,
-                "_fname":       r.get("source_file", ""),
-            })
-        store[bat_name] = {"source": "file", "selected": True, "runs": run_list}
-    return store
+def _find_col(df: pd.DataFrame, candidates: list[str]) -> str:
+    lower_map = {c.lower().strip(): c for c in df.columns}
+    for cand in candidates:
+        key = cand.lower().strip()
+        if key in lower_map:
+            return lower_map[key]
+    for c in df.columns:
+        c_low = c.lower().strip()
+        if any(cand.lower().strip() in c_low for cand in candidates):
+            return c
+    raise ValueError(f"Column not found, tried: {candidates}")
 
 
-def _get_selected(store: dict) -> list[str]:
-    return sorted(n for n, v in store.items() if v.get("selected", True))
+def _segment_capacity_mAh(df: pd.DataFrame, time_col: str, current_col: str) -> np.ndarray:
+    """Integrate |I| over time to get cumulative capacity in mAh (Colab logic)."""
+    t = pd.to_numeric(df[time_col], errors="coerce").values
+    I = pd.to_numeric(df[current_col], errors="coerce").abs().values
+    dt = np.diff(t, prepend=t[0])
+    Q  = np.cumsum(I * dt / 3600)   # mA · s → mAh
+    return Q
 
 
-def _reconstruct_df(run: dict):
-    b64 = run.get("_csv_b64")
-    if not b64:
+def _smooth(series: pd.Series, window: int = 25) -> np.ndarray:
+    """Light rolling-mean smooth matching Colab's smooth_series()."""
+    s = pd.to_numeric(series, errors="coerce")
+    return s.rolling(window, center=True, min_periods=1).mean().values
+
+
+def fetch_and_parse(label: str, url: str) -> dict | None:
+    """
+    Download one Google Sheets CSV, detect columns, split into charge /
+    discharge segments by sign of <I>/mA, compute E_mWh & P_mW.
+    Returns a record dict or None on failure.
+    """
+    # Parse discharge current from label (last token ending in mA)
+    m = re.search(r"(\d+\.?\d*)\s*mA$", label, re.IGNORECASE)
+    if not m:
         return None
+    discharge_mA = float(m.group(1))
+    battery_name = label[: m.start()].strip()
+
     try:
-        df = pd.read_csv(io.BytesIO(base64.b64decode(b64)))
-        return df[df["ox/red"] == 1], df[df["ox/red"] == 0], df
-    except Exception:
-        return None
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+        df = pd.read_csv(io.BytesIO(resp.content))
+    except Exception as e:
+        return {"error": str(e), "label": label, "battery": battery_name,
+                "discharge_mA": discharge_mA}
+
+    try:
+        time_col    = _find_col(df, ["time/s", "time"])
+        volt_col    = _find_col(df, ["Ewe/V", "Voltage/V", "Voltage", "Cell voltage / V"])
+        current_col = _find_col(df, ["<I>/mA", "I/mA", "control/mA", "Current/mA"])
+    except ValueError as e:
+        return {"error": str(e), "label": label, "battery": battery_name,
+                "discharge_mA": discharge_mA}
+
+    df[time_col]    = pd.to_numeric(df[time_col],    errors="coerce")
+    df[volt_col]    = pd.to_numeric(df[volt_col],    errors="coerce")
+    df[current_col] = pd.to_numeric(df[current_col], errors="coerce")
+    df = df.dropna(subset=[time_col, volt_col, current_col]).reset_index(drop=True)
+
+    # Split by current sign: negative = discharge, positive = charge
+    # (BioLogic convention: discharge current is negative in <I>/mA)
+    dis_mask = df[current_col] < -0.5   # threshold to ignore noise
+    chg_mask = df[current_col] >  0.5
+
+    df_dis = df[dis_mask].copy().reset_index(drop=True)
+    df_chg = df[chg_mask].copy().reset_index(drop=True)
+
+    if df_dis.empty:
+        # Fallback: some files store discharge as positive current
+        dis_mask = df[current_col] > 0.5
+        chg_mask = df[current_col] < -0.5
+        df_dis = df[dis_mask].copy().reset_index(drop=True)
+        df_chg = df[chg_mask].copy().reset_index(drop=True)
+
+    # Keep only the longest continuous discharge segment
+    if not df_dis.empty:
+        df_dis["_seg"] = (df_dis.index.to_series().diff() > 5).cumsum()
+        longest = df_dis.groupby("_seg").size().idxmax()
+        df_dis = df_dis[df_dis["_seg"] == longest].drop(columns=["_seg"]).reset_index(drop=True)
+
+    # --- Capacity (mAh) ---
+    Q_dis = _segment_capacity_mAh(df_dis, time_col, current_col) if not df_dis.empty else np.array([])
+    Q_chg = _segment_capacity_mAh(df_chg, time_col, current_col) if not df_chg.empty else np.array([])
+
+    # --- Energy (mWh) via trapezoid: E = ∫V·dQ ---
+    if len(Q_dis) > 1 and not df_dis.empty:
+        V_dis = pd.to_numeric(df_dis[volt_col], errors="coerce").values[:len(Q_dis)]
+        E_mWh = float(abs(np.trapz(V_dis, Q_dis)))
+    else:
+        E_mWh = 0.0
+
+    # --- Discharge power (mW) = E / t ---
+    if not df_dis.empty and len(df_dis) > 1:
+        t_dis = pd.to_numeric(df_dis[time_col], errors="coerce")
+        t_h   = (t_dis.iloc[-1] - t_dis.iloc[0]) / 3600
+        P_mW  = E_mWh / t_h if t_h > 0 else discharge_mA * NOMINAL_V
+    else:
+        P_mW = discharge_mA * NOMINAL_V
+
+    max_voltage = float(df_chg[volt_col].max()) if not df_chg.empty else 0.0
+
+    return {
+        "label":        label,
+        "battery":      battery_name,
+        "discharge_mA": discharge_mA,
+        "df_dis":       df_dis,
+        "df_chg":       df_chg,
+        "df_full":      df,
+        "time_col":     time_col,
+        "volt_col":     volt_col,
+        "current_col":  current_col,
+        "Q_dis":        Q_dis,
+        "Q_chg":        Q_chg,
+        "energy_mWh":   E_mWh,
+        "power_mW":     P_mW,
+        "max_voltage":  max_voltage,
+        "error":        None,
+    }
+
+
+def load_battery_group(urls: dict[str, str]) -> tuple[list[dict], list[str]]:
+    """Fetch all URLs, return (records, error_messages)."""
+    records = []
+    errors  = []
+    for label, url in urls.items():
+        rec = fetch_and_parse(label, url)
+        if rec is None:
+            errors.append(f"Could not parse label: {label}")
+        elif rec.get("error"):
+            errors.append(f"{label}: {rec['error']}")
+        else:
+            records.append(rec)
+    records.sort(key=lambda r: r["discharge_mA"])
+    return records, errors
 
 
 # ── Chart builders ─────────────────────────────────────────────────────────────
 
-def build_capacity_fig(store, selected):
+def fig_capacity(records: list[dict]) -> go.Figure:
+    """Voltage vs Capacity — solid=discharge, dashed=charge (Colab Step 3)."""
     fig = go.Figure()
-    ci  = 0
-    for bat_name in selected:
-        for run in store.get(bat_name, {}).get("runs", []):
-            dfs = _reconstruct_df(run)
-            if not dfs:
-                continue
-            df_chg, df_dis, _ = dfs
-            c = COLORS[ci % len(COLORS)]; ci += 1
-            fig.add_trace(go.Scatter(
-                x=df_dis["Q discharge/mA.h"], y=df_dis["Ewe/V"],
-                name=f"{bat_name} – Discharge @ {run['discharge_mA']:.0f} mA",
-                line=dict(color=c, width=2)))
-            if not df_chg.empty:
-                fig.add_trace(go.Scatter(
-                    x=df_chg["Q charge/mA.h"], y=df_chg["Ewe/V"],
-                    name=f"{bat_name} – Charge @ {run['charge_mA']:.0f} mA",
-                    line=dict(color=c, width=2, dash="dash")))
-    fig.update_layout(
-        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
-        title="Voltage vs. Capacity  (file-based batteries only)",
-        xaxis_title="Capacity (mAh)", yaxis_title="Voltage (V)",
-        legend=dict(orientation="v", x=1.01), margin=dict(l=50,r=10,t=50,b=50))
-    if not fig.data:
-        fig.add_annotation(text="No file-based batteries selected",
-                           xref="paper", yref="paper", x=0.5, y=0.5,
-                           showarrow=False, font=dict(color="#aaa", size=14))
-    return fig
+    for i, r in enumerate(records):
+        c     = COLORS[i % len(COLORS)]
+        I_dis = r["discharge_mA"]
 
-
-def build_time_fig(store, selected):
-    fig = go.Figure()
-    ci  = 0
-    for bat_name in selected:
-        for run in store.get(bat_name, {}).get("runs", []):
-            dfs = _reconstruct_df(run)
-            if not dfs:
-                continue
-            _, _, df = dfs
-            c = COLORS[ci % len(COLORS)]; ci += 1
-            t = df["time/s"] / 3600
+        # Discharge
+        if not r["df_dis"].empty:
+            Q = r["Q_dis"]
+            V = _smooth(r["df_dis"][r["volt_col"]], 25)
+            n = min(len(Q), len(V))
             fig.add_trace(go.Scatter(
-                x=t[df["ox/red"]==0], y=df["Ewe/V"][df["ox/red"]==0],
-                name=f"{bat_name} – Discharge @ {run['discharge_mA']:.0f} mA",
+                x=Q[:n], y=V[:n], mode="lines",
+                name=f"Discharge @ {I_dis:.0f} mA",
                 line=dict(color=c, width=2)))
+
+        # Charge
+        if not r["df_chg"].empty:
+            Q = r["Q_chg"]
+            V = _smooth(r["df_chg"][r["volt_col"]], 25)
+            n = min(len(Q), len(V))
             fig.add_trace(go.Scatter(
-                x=t[df["ox/red"]==1], y=df["Ewe/V"][df["ox/red"]==1],
-                name=f"{bat_name} – Charge @ {run['charge_mA']:.0f} mA",
+                x=Q[:n], y=V[:n], mode="lines",
+                name=f"Charge (cut @ {Q.max():.2f} mAh)" if len(Q) else "Charge",
                 line=dict(color=c, width=2, dash="dash")))
+
     fig.update_layout(
         template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
-        title="Voltage vs. Time  (file-based batteries only)",
-        xaxis_title="Time (hours)", yaxis_title="Voltage (V)",
-        legend=dict(orientation="v", x=1.01), margin=dict(l=50,r=10,t=50,b=50))
-    if not fig.data:
-        fig.add_annotation(text="No file-based batteries selected",
-                           xref="paper", yref="paper", x=0.5, y=0.5,
-                           showarrow=False, font=dict(color="#aaa", size=14))
+        title=f"{records[0]['battery']} — Charge & Discharge Curves" if records else "",
+        xaxis_title="Capacity (mAh)", yaxis_title="Voltage (V)",
+        legend=dict(orientation="v", x=1.01),
+        margin=dict(l=60, r=10, t=50, b=50))
     return fig
 
 
-def build_energy_fig(store, selected):
+def fig_voltage_time(records: list[dict]) -> go.Figure:
+    """Voltage vs Time (zeroed, discharge only) — Colab Step 4."""
     fig = go.Figure()
-    ci  = 0
-    for bat_name in selected:
-        entry  = store.get(bat_name, {})
-        runs   = entry.get("runs", [])
-        if not runs:
+    for i, r in enumerate(records):
+        c     = COLORS[i % len(COLORS)]
+        I_dis = r["discharge_mA"]
+        if r["df_dis"].empty:
             continue
-        c      = COLORS[ci % len(COLORS)]; ci += 1
-        source = entry.get("source", "file")
-        sym    = "circle" if source == "file" else "star"
-        P_arr  = np.array([r["discharge_mA"] * NOMINAL_V for r in runs])
-        E_arr  = np.array([r["energy_mWh"]              for r in runs])
-
+        t = pd.to_numeric(r["df_dis"][r["time_col"]], errors="coerce")
+        t = t - t.iloc[0]       # zero the time axis (Colab does this)
+        V = _smooth(r["df_dis"][r["volt_col"]], 25)
+        n = min(len(t), len(V))
         fig.add_trace(go.Scatter(
-            x=P_arr, y=E_arr, mode="markers+text",
-            text=[f"{r['discharge_mA']:.0f} mA" for r in runs],
-            textposition="top right",
-            marker=dict(size=10, color=c, symbol=sym),
-            name=f"{bat_name} ({'file' if source=='file' else 'manual'})"))
-
-        if len(P_arr) >= 2:
-            fit   = fit_battery_energy_model([
-                {"discharge_mA": r["discharge_mA"], "energy_mWh": r["energy_mWh"]}
-                for r in runs])
-            m, b  = fit["m"], fit["b"]
-            label = f"{bat_name}: {fit['eq_str']}"
-        else:
-            m = float(runs[0].get("m", 0))
-            b = float(runs[0].get("b", 0))
-            if m == 0 and b == 0:
-                continue
-            label = f"{bat_name}: E = {m:.4f}·P + {b:.2f}"
-
-        P_max = max(float(P_arr.max()) * 1.5, 500.0)
-        P_fit = np.linspace(0, P_max, 300)
-        E_fit = m * P_fit + b
-        mask  = E_fit > 0
-        fig.add_trace(go.Scatter(
-            x=P_fit[mask], y=E_fit[mask], mode="lines",
-            name=label, line=dict(color=c, width=2, dash="dot")))
+            x=t.values[:n], y=V[:n], mode="lines",
+            name=f"Discharge @ {I_dis:.0f} mA",
+            line=dict(color=c, width=2)))
 
     fig.update_layout(
         template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
-        title="Total Energy vs. Discharge Power  (E = m·P + b)",
-        xaxis_title="Discharge Power P (mW)", yaxis_title="Total Energy E (mWh)",
-        xaxis=dict(rangemode="tozero"), yaxis=dict(rangemode="tozero"),
-        legend=dict(orientation="v", x=1.01), margin=dict(l=50,r=10,t=50,b=50))
+        title=f"{records[0]['battery']} — Voltage vs. Time" if records else "",
+        xaxis_title="Time (s)", yaxis_title="Voltage (V)",
+        legend=dict(orientation="v", x=1.01),
+        margin=dict(l=60, r=10, t=50, b=50))
     return fig
 
 
-def build_summary_table(store, selected):
+def fig_energy_power(records: list[dict]) -> go.Figure:
+    """Energy vs Discharge Power with linear fit E = m·P + b — Colab Step 5."""
+    fig = go.Figure()
+    if not records:
+        return fig
+
+    P_arr = np.array([r["power_mW"]   for r in records])
+    E_arr = np.array([r["energy_mWh"] for r in records])
+    lbls  = [f"{r['discharge_mA']:.0f} mA" for r in records]
+
+    # Scatter points with labels
+    fig.add_trace(go.Scatter(
+        x=P_arr, y=E_arr, mode="markers+text",
+        text=lbls, textposition="top right",
+        marker=dict(size=11, color="darkorange"),
+        name="Measured data"))
+
+    # Annotate each point with (P, E)
+    for px, ey, lbl in zip(P_arr, E_arr, lbls):
+        fig.add_annotation(
+            x=px, y=ey,
+            text=f"({px:.0f} mW, {ey:.1f} mWh)<br>{lbl}",
+            xanchor="left", yanchor="bottom",
+            xshift=8, yshift=4,
+            showarrow=False,
+            font=dict(size=10, color="#ccc"))
+
+    # Linear fit
+    if len(P_arr) >= 2:
+        coeffs  = np.polyfit(P_arr, E_arr, 1)
+        m, b    = coeffs
+        E_pred  = np.polyval(coeffs, P_arr)
+        ss_res  = np.sum((E_arr - E_pred) ** 2)
+        ss_tot  = np.sum((E_arr - E_arr.mean()) ** 2)
+        R2      = 1 - ss_res / ss_tot if ss_tot else 0.0
+        P_fit   = np.linspace(0, P_arr.max() * 1.3, 300)
+        E_fit   = m * P_fit + b
+        label   = f"E = {m:.3f}·P + {b:.1f},  R²={R2:.3f}"
+        fig.add_trace(go.Scatter(
+            x=P_fit, y=E_fit, mode="lines",
+            name=label,
+            line=dict(color="steelblue", width=2)))
+
+    fig.update_layout(
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        title=f"{records[0]['battery']} — Energy vs. Discharge Power" if records else "",
+        xaxis_title="Discharge Power (mW)", yaxis_title="Total Energy (mWh)",
+        xaxis=dict(rangemode="tozero"), yaxis=dict(rangemode="tozero"),
+        legend=dict(orientation="v", x=1.01),
+        margin=dict(l=60, r=10, t=50, b=50))
+    return fig
+
+
+def tbl_summary(records: list[dict]) -> dbc.Table:
+    """Summary table — one row per discharge rate."""
+    if not records:
+        return html.Div("No data.")
+
+    P_arr = np.array([r["power_mW"]   for r in records])
+    E_arr = np.array([r["energy_mWh"] for r in records])
+
+    # Fit for the equation string
+    eq_str = "—"
+    if len(records) >= 2:
+        coeffs = np.polyfit(P_arr, E_arr, 1)
+        m, b   = coeffs
+        E_pred = np.polyval(coeffs, P_arr)
+        ss_res = np.sum((E_arr - E_pred) ** 2)
+        ss_tot = np.sum((E_arr - E_arr.mean()) ** 2)
+        R2     = 1 - ss_res / ss_tot if ss_tot else 0.0
+        eq_str = f"E = {m:.3f}·P + {b:.1f}  (R²={R2:.3f})"
+
     rows = []
-    for bat_name in selected:
-        entry = store.get(bat_name, {})
-        runs  = entry.get("runs", [])
-        if not runs:
-            continue
-        fit = fit_battery_energy_model([
-            {"discharge_mA": r["discharge_mA"], "energy_mWh": r["energy_mWh"]}
-            for r in runs])
-        for r in sorted(runs, key=lambda x: x["discharge_mA"]):
-            rows.append({
-                "Battery":        bat_name,
-                "Source":         entry.get("source", "manual"),
-                "Discharge (mA)": f"{r['discharge_mA']:.0f}",
-                "Charge (mA)":    f"{r['charge_mA']:.0f}",
-                "Energy (mWh)":   f"{r['energy_mWh']:.2f}",
-                "Max V":          f"{r['max_voltage']:.4f}" if r['max_voltage'] else "—",
-                "Fit":            fit["eq_str"],
-            })
-    if not rows:
-        return html.Div("No batteries selected.")
+    for r in records:
+        rows.append({
+            "Battery":        r["battery"],
+            "Discharge (mA)": f"{r['discharge_mA']:.0f}",
+            "Energy (mWh)":   f"{r['energy_mWh']:.2f}",
+            "Power (mW)":     f"{r['power_mW']:.1f}",
+            "Max Charge V":   f"{r['max_voltage']:.4f}" if r["max_voltage"] else "—",
+            "Fit":            eq_str,
+        })
+
     return dbc.Table(
         [html.Thead(html.Tr([html.Th(k) for k in rows[0]]))] +
-        [html.Tbody([html.Tr([html.Td(r[k]) for k in r]) for r in rows])],
-        striped=True, bordered=True, hover=True, size="sm", className="text-white")
-
-
-def _list_ui(store):
-    if not store:
-        return html.Div("No batteries saved yet.", className="text-muted small")
-    items = []
-    for bat_name in sorted(store):
-        entry  = store[bat_name]
-        source = entry.get("source", "manual")
-        sel    = entry.get("selected", True)
-        runs   = entry.get("runs", [])
-        tag    = "📄" if source == "file" else "🖊"
-        rates  = " · ".join(
-            f"{r['discharge_mA']:.0f}mA"
-            for r in sorted(runs, key=lambda x: x["discharge_mA"]))
-
-        btns = [dbc.Button("✕", id={"type": "bat-del-btn", "index": bat_name},
-                           color="danger", size="sm", className="py-0 px-2 ms-1")]
-        if source == "manual":
-            btns.insert(0, dbc.Button(
-                "✎", id={"type": "bat-edit-btn", "index": bat_name},
-                color="secondary", size="sm", className="py-0 px-2"))
-
-        items.append(dbc.ListGroupItem(
-            dbc.Row([
-                dbc.Col(dbc.Checkbox(
-                    id={"type": "bat-sel-chk", "index": bat_name}, value=sel,
-                    label=html.Span([
-                        html.Strong(f"{tag} {bat_name}"),
-                        html.Br(),
-                        html.Span(rates, className="small text-muted"),
-                    ]), className="mb-0"), width=8),
-                dbc.Col(html.Div(btns, className="d-flex justify-content-end"), width=4),
-            ], align="center", className="g-0"),
-            className="bg-transparent border-secondary text-white py-1",
-        ))
-    return dbc.ListGroup(items, flush=True)
+        [html.Tbody([html.Tr([html.Td(row[k]) for k in row]) for row in rows])],
+        striped=True, bordered=True, hover=True, size="sm", className="text-white mt-2")
 
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 
+# Build the dropdown options from the catalogue
+# Group labels by battery name so the dropdown shows unique battery names
+_bat_names = sorted({re.sub(r'\s+\d+\.?\d*\s*mA$', '', k, flags=re.IGNORECASE).strip()
+                     for k in BATTERY_URLS})
+
 layout = dbc.Container(fluid=True, children=[
-    dcc.Store(id="bat-store",        data=None),
-    dcc.Store(id="bat-init-trigger", data=0),
-    dcc.Store(id="bat-edit-name",    data=None),
+    dcc.Store(id="bat-records-store", data=None),
 
     html.H3("🔋 Battery Characterization", className="mb-4 mt-2 text-info"),
 
     dbc.Row([
+        # ── Left panel ────────────────────────────────────────────────────
         dbc.Col([
-            dbc.Accordion([
-                dbc.AccordionItem(title="➕  Add / Edit Battery", children=[
-                    dbc.Alert(id="bat-edit-alert", color="info",
-                              is_open=False, className="small py-1 mb-2"),
-
-                    dbc.Label("Battery Name", className="small mb-0"),
-                    dbc.Input(id="bat-name", placeholder="e.g. MyBattery 500mg",
-                              size="sm", className="mb-2"),
-                    dbc.Label("Mass (mg)  [optional]", className="small mb-0"),
-                    dbc.Input(id="bat-mass", type="number",
-                              placeholder="e.g. 500", size="sm", className="mb-2"),
-                    dbc.Label("Discharge Current (mA)", className="small mb-0"),
-                    dbc.Input(id="bat-dis-mA", type="number",
-                              placeholder="e.g. 300", size="sm", className="mb-2"),
-                    dbc.Label("Charge Current (mA)", className="small mb-0"),
-                    dbc.Input(id="bat-chg-mA", type="number",
-                              placeholder="e.g. 5", size="sm", className="mb-2"),
-                    dbc.Label("Total Energy (mWh)", className="small mb-0"),
-                    dbc.Input(id="bat-energy", type="number",
-                              placeholder="e.g. 28.3", size="sm", className="mb-2"),
-                    dbc.Label("Max Charge Voltage (V)  [optional]", className="small mb-0"),
-                    dbc.Input(id="bat-maxV", type="number",
-                              placeholder="e.g. 4.2", size="sm", className="mb-2"),
-
-                    html.Hr(className="border-secondary my-2"),
-                    html.P("Optional: pre-fitted model  E = m·P + b",
-                           className="small text-muted mb-1"),
-                    dbc.Label("m (slope, mWh/mW)", className="small mb-0"),
-                    dbc.Input(id="bat-m", type="number",
-                              placeholder="e.g. -0.042", size="sm", className="mb-2"),
-                    dbc.Label("b (intercept, mWh)", className="small mb-0"),
-                    dbc.Input(id="bat-b", type="number",
-                              placeholder="e.g. 54.0", size="sm", className="mb-2"),
-
-                    dbc.Row([
-                        dbc.Col(dbc.Button("Save", id="bat-save-btn",
-                                           color="success", size="sm",
-                                           className="w-100"), width=6),
-                        dbc.Col(dbc.Button("Clear", id="bat-clear-btn",
-                                           color="secondary", size="sm",
-                                           className="w-100"), width=6),
-                    ], className="mt-2 g-1"),
-                    html.Div(id="bat-save-status", className="small mt-2"),
-                ]),
-            ], start_collapsed=True, className="mb-3", id="bat-accordion"),
-
             dbc.Card([
-                dbc.CardHeader(dbc.Row([
-                    dbc.Col("Saved Batteries  (📄 file · 🖊 manual)", width=8),
-                    dbc.Col(dbc.ButtonGroup([
-                        dbc.Button("All",  id="bat-select-all",
-                                   color="outline-light", size="sm", className="py-0"),
-                        dbc.Button("None", id="bat-select-none",
-                                   color="outline-light", size="sm", className="py-0"),
-                    ]), width=4, className="text-end"),
-                ], align="center", className="g-0")),
-                dbc.CardBody(
-                    html.Div(id="bat-list-ui",
-                             style={"maxHeight": "420px", "overflowY": "auto"})),
-            ]),
+                dbc.CardHeader("Saved Batteries"),
+                dbc.CardBody([
+                    dcc.Dropdown(
+                        id="bat-dropdown",
+                        options=[{"label": n, "value": n} for n in _bat_names],
+                        value=_bat_names[0] if _bat_names else None,
+                        clearable=False,
+                        style={"backgroundColor": "#2d2d2d", "color": "#fff"},
+                    ),
+                    html.Div(id="bat-load-status", className="small mt-2 text-muted"),
+                ]),
+            ], className="mb-3"),
         ], md=3),
 
+        # ── Right panel ───────────────────────────────────────────────────
         dbc.Col([
-            dbc.Tabs([
-                dbc.Tab(dcc.Graph(id="bat-cap-fig",    config={"displayModeBar": False}),
-                        label="Capacity Curves"),
-                dbc.Tab(dcc.Graph(id="bat-time-fig",   config={"displayModeBar": False}),
-                        label="Voltage vs Time"),
-                dbc.Tab(dcc.Graph(id="bat-energy-fig", config={"displayModeBar": False}),
-                        label="Energy vs Power"),
-                dbc.Tab(html.Div(id="bat-summary-table", className="mt-3"),
-                        label="Summary Table"),
-            ]),
+            dbc.Spinner(
+                dbc.Tabs([
+                    dbc.Tab(dcc.Graph(id="bat-cap-fig",
+                                     config={"displayModeBar": False},
+                                     style={"height": "500px"}),
+                            label="Capacity Curves"),
+                    dbc.Tab(dcc.Graph(id="bat-time-fig",
+                                     config={"displayModeBar": False},
+                                     style={"height": "500px"}),
+                            label="Voltage vs Time"),
+                    dbc.Tab(dcc.Graph(id="bat-energy-fig",
+                                     config={"displayModeBar": False},
+                                     style={"height": "500px"}),
+                            label="Energy vs Power"),
+                    dbc.Tab(html.Div(id="bat-summary-tbl", className="mt-2"),
+                            label="Summary Table"),
+                ]),
+                color="info",
+            ),
         ], md=9),
     ]),
 ])
 
 
-# ── Init ──────────────────────────────────────────────────────────────────────
+# ── Callback — load data and render all tabs ──────────────────────────────────
+
 @callback(
-    Output("bat-store", "data", allow_duplicate=True),
-    Input("bat-init-trigger", "data"),
-    State("bat-store", "data"),
-    prevent_initial_call='initial_duplicate',
+    Output("bat-records-store", "data"),
+    Output("bat-load-status",   "children"),
+    Input("bat-dropdown",       "value"),
 )
-def init_store(_, existing):
-    if existing:
-        return dash.no_update
-    return _build_initial_store()
+def load_battery(bat_name: str):
+    if not bat_name:
+        return None, "No battery selected."
+
+    # Find all URLs whose label starts with this battery name
+    matching = {lbl: url for lbl, url in BATTERY_URLS.items()
+                if lbl.startswith(bat_name)}
+    if not matching:
+        return None, f"No data found for '{bat_name}'."
+
+    records, errors = load_battery_group(matching)
+
+    # Serialise only what we need (DataFrames → JSON)
+    serial = []
+    for r in records:
+        serial.append({
+            "label":        r["label"],
+            "battery":      r["battery"],
+            "discharge_mA": r["discharge_mA"],
+            "energy_mWh":   r["energy_mWh"],
+            "power_mW":     r["power_mW"],
+            "max_voltage":  r["max_voltage"],
+            "time_col":     r["time_col"],
+            "volt_col":     r["volt_col"],
+            "current_col":  r["current_col"],
+            "df_dis_json":  r["df_dis"].to_json(orient="split"),
+            "df_chg_json":  r["df_chg"].to_json(orient="split"),
+            "Q_dis":        r["Q_dis"].tolist(),
+            "Q_chg":        r["Q_chg"].tolist(),
+        })
+
+    n     = len(records)
+    e_msg = f"  ⚠ {len(errors)} failed: {errors[0]}" if errors else ""
+    status = f"✓ Loaded {n} discharge rate{'s' if n != 1 else ''}.{e_msg}"
+    return serial, status
 
 
-# ── Save / edit ───────────────────────────────────────────────────────────────
 @callback(
-    Output("bat-store",       "data",    allow_duplicate=True),
-    Output("bat-save-status", "children"),
-    Output("bat-edit-name",   "data",    allow_duplicate=True),
-    Output("bat-name",        "value"),
-    Output("bat-mass",        "value"),
-    Output("bat-dis-mA",      "value"),
-    Output("bat-chg-mA",      "value"),
-    Output("bat-energy",      "value"),
-    Output("bat-maxV",        "value"),
-    Output("bat-m",           "value"),
-    Output("bat-b",           "value"),
-    Input("bat-save-btn",  "n_clicks"),
-    State("bat-name",      "value"),
-    State("bat-mass",      "value"),
-    State("bat-dis-mA",    "value"),
-    State("bat-chg-mA",    "value"),
-    State("bat-energy",    "value"),
-    State("bat-maxV",      "value"),
-    State("bat-m",         "value"),
-    State("bat-b",         "value"),
-    State("bat-edit-name", "data"),
-    State("bat-store",     "data"),
-    prevent_initial_call=True,
+    Output("bat-cap-fig",     "figure"),
+    Output("bat-time-fig",    "figure"),
+    Output("bat-energy-fig",  "figure"),
+    Output("bat-summary-tbl", "children"),
+    Input("bat-records-store","data"),
 )
-def save_battery(_, name, mass, dis_mA, chg_mA, energy, maxV, m, b, edit_name, store):
-    store = dict(store or {})
-    nd    = dash.no_update
-
-    if not name or not name.strip():
-        return store, "⚠ Name required.", nd, nd, nd, nd, nd, nd, nd, nd, nd
-    if energy is None:
-        return store, "⚠ Total energy required.", nd, nd, nd, nd, nd, nd, nd, nd, nd
-
-    name   = name.strip()
-    dis_mA = float(dis_mA or 0)
-
-    new_run = {
-        "discharge_mA": dis_mA,
-        "charge_mA":    float(chg_mA or 0),
-        "energy_mWh":   float(energy),
-        "max_voltage":  float(maxV or 0),
-        "m":            float(m or 0),
-        "b":            float(b or energy),
-        "_csv_b64":     None,
-        "_fname":       "",
-    }
-
-    if edit_name and edit_name in store:
-        entry = store[edit_name]
-        updated = False
-        for run in entry["runs"]:
-            if abs(run["discharge_mA"] - dis_mA) < 0.5:
-                run.update(new_run); updated = True; break
-        if not updated:
-            entry["runs"].append(new_run)
-        entry["runs"].sort(key=lambda r: r["discharge_mA"])
-        if name != edit_name:
-            store[name] = store.pop(edit_name)
-        return store, f"✓ Updated '{name}'", None, "", None, None, None, None, None, None, None
-
-    if name not in store:
-        store[name] = {"source": "manual", "selected": True, "runs": []}
-    elif store[name]["source"] == "file":
-        return (store, f"⚠ '{name}' is a file battery — cannot add manual runs.",
-                nd, nd, nd, nd, nd, nd, nd, nd, nd)
-
-    existing_rates = [r["discharge_mA"] for r in store[name]["runs"]]
-    if any(abs(r - dis_mA) < 0.5 for r in existing_rates):
-        return (store, f"⚠ '{name}' already has a {dis_mA:.0f} mA run. Use ✎ to edit it.",
-                nd, nd, nd, nd, nd, nd, nd, nd, nd)
-
-    store[name]["runs"].append(new_run)
-    store[name]["runs"].sort(key=lambda r: r["discharge_mA"])
-    store[name]["selected"] = True
-
-    return store, f"✓ Saved '{name}' @ {dis_mA:.0f} mA", None, "", None, None, None, None, None, None, None
-
-
-# ── Clear form ────────────────────────────────────────────────────────────────
-@callback(
-    Output("bat-edit-name",  "data",    allow_duplicate=True),
-    Output("bat-edit-alert", "is_open", allow_duplicate=True),
-    Output("bat-name",       "value",   allow_duplicate=True),
-    Output("bat-mass",       "value",   allow_duplicate=True),
-    Output("bat-dis-mA",     "value",   allow_duplicate=True),
-    Output("bat-chg-mA",     "value",   allow_duplicate=True),
-    Output("bat-energy",     "value",   allow_duplicate=True),
-    Output("bat-maxV",       "value",   allow_duplicate=True),
-    Output("bat-m",          "value",   allow_duplicate=True),
-    Output("bat-b",          "value",   allow_duplicate=True),
-    Input("bat-clear-btn",   "n_clicks"),
-    prevent_initial_call=True,
-)
-def clear_form(_):
-    return None, False, "", None, None, None, None, None, None, None
-
-
-# ── Edit button ───────────────────────────────────────────────────────────────
-@callback(
-    Output("bat-edit-name",  "data",      allow_duplicate=True),
-    Output("bat-edit-alert", "is_open",   allow_duplicate=True),
-    Output("bat-edit-alert", "children",  allow_duplicate=True),
-    Output("bat-name",       "value",     allow_duplicate=True),
-    Output("bat-accordion",  "active_item"),
-    Input({"type": "bat-edit-btn", "index": ALL}, "n_clicks"),
-    State("bat-store", "data"),
-    prevent_initial_call=True,
-)
-def load_edit(_, store):
-    store     = store or {}
-    triggered = ctx.triggered_id
-    if not triggered or not isinstance(triggered, dict):
-        return dash.no_update, False, "", dash.no_update, dash.no_update
-    bat_name = triggered["index"]
-    if bat_name not in store or store[bat_name]["source"] != "manual":
-        return dash.no_update, False, "", dash.no_update, dash.no_update
-    return (bat_name, True,
-            f"Editing '{bat_name}'. Enter a discharge rate + energy to update or add a run.",
-            bat_name, "item-0")
-
-
-# ── Delete ────────────────────────────────────────────────────────────────────
-@callback(
-    Output("bat-store", "data", allow_duplicate=True),
-    Input({"type": "bat-del-btn", "index": ALL}, "n_clicks"),
-    State("bat-store", "data"),
-    prevent_initial_call=True,
-)
-def delete_battery(_, store):
-    store = dict(store or {})
-    t = ctx.triggered_id
-    if t and isinstance(t, dict):
-        store.pop(t.get("index", ""), None)
-    return store
-
-
-# ── Individual checkbox toggle ────────────────────────────────────────────────
-@callback(
-    Output("bat-store", "data", allow_duplicate=True),
-    Input({"type": "bat-sel-chk", "index": ALL}, "value"),
-    State("bat-store", "data"),
-    prevent_initial_call=True,
-)
-def toggle_selection(values, store):
-    store  = dict(store or {})
-    inputs = ctx.inputs_list[0]
-    for item in inputs:
-        name = item["id"]["index"]
-        if name in store:
-            store[name]["selected"] = bool(item.get("value", False))
-    return store
-
-
-# ── Select All / None ─────────────────────────────────────────────────────────
-@callback(
-    Output("bat-store", "data", allow_duplicate=True),
-    Input("bat-select-all",  "n_clicks"),
-    Input("bat-select-none", "n_clicks"),
-    State("bat-store", "data"),
-    prevent_initial_call=True,
-)
-def select_all_none(_, __, store):
-    store   = dict(store or {})
-    trig    = ctx.triggered_id
-    new_val = (trig == "bat-select-all")
-    for entry in store.values():
-        entry["selected"] = new_val
-    return store
-
-
-# ── Refresh list UI ───────────────────────────────────────────────────────────
-@callback(
-    Output("bat-list-ui", "children"),
-    Input("bat-store",    "data"),
-)
-def refresh_list(store):
-    return _list_ui(store or {})
-
-
-# ── Update charts ─────────────────────────────────────────────────────────────
-@callback(
-    Output("bat-cap-fig",       "figure"),
-    Output("bat-time-fig",      "figure"),
-    Output("bat-energy-fig",    "figure"),
-    Output("bat-summary-table", "children"),
-    Input("bat-store",          "data"),
-)
-def update_charts(store):
+def render_charts(serial):
     empty = go.Figure()
     empty.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
-    store    = store or {}
-    selected = _get_selected(store)
-    if not selected:
-        return empty, empty, empty, html.Div("No batteries selected.")
+
+    if not serial:
+        msg = html.Div("Select a battery to load data.", className="text-muted p-3")
+        return empty, empty, empty, msg
+
+    # Deserialise
+    records = []
+    for s in serial:
+        df_dis = pd.read_json(io.StringIO(s["df_dis_json"]), orient="split")
+        df_chg = pd.read_json(io.StringIO(s["df_chg_json"]), orient="split")
+        records.append({
+            **s,
+            "df_dis": df_dis,
+            "df_chg": df_chg,
+            "Q_dis":  np.array(s["Q_dis"]),
+            "Q_chg":  np.array(s["Q_chg"]),
+        })
+
     return (
-        build_capacity_fig(store, selected),
-        build_time_fig(store, selected),
-        build_energy_fig(store, selected),
-        build_summary_table(store, selected),
+        fig_capacity(records),
+        fig_voltage_time(records),
+        fig_energy_power(records),
+        tbl_summary(records),
     )
