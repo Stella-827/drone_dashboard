@@ -12,10 +12,9 @@ dash.register_page(__name__, path="/battery", name="Battery", order=0)
 # ── Google Sheets CSV URLs ────────────────────────────────────────────────────
 BATTERY_GROUPS = {
     "Powerstream 300mg": {
-        "100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSFBPAR9MRxMVUuB6OqPNDVS32A4RoJXePvvZcpA2m0-QFTRgc30M66XGHAeN8G6YPHm_MbVSJfExAU/pub?gid=1319892154&single=true&output=csv",
-        "250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSFBPAR9MRxMVUuB6OqPNDVS32A4RoJXePvvZcpA2m0-QFTRgc30M66XGHAeN8G6YPHm_MbVSJfExAU/pub?gid=461258550&single=true&output=csv",
-        "300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSFBPAR9MRxMVUuB6OqPNDVS32A4RoJXePvvZcpA2m0-QFTRgc30M66XGHAeN8G6YPHm_MbVSJfExAU/pub?gid=1810803849&single=true&output=csv",
-        "350mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSFBPAR9MRxMVUuB6OqPNDVS32A4RoJXePvvZcpA2m0-QFTRgc30M66XGHAeN8G6YPHm_MbVSJfExAU/pub?gid=576393558&single=true&output=csv",
+        "100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-ePNOrienMhNPNm-EMpMeQcIlcHRQ5JliV74yGICxAw_yUmN227IheSb1N7X4fMOVN6Hi0_CqVktP/pub?gid=801839912&single=true&output=csv",
+        "150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPGghzzrQr23vE295LtwRCLz1ozj3yrdxVM3bKTjgSwbW-MYmsd82W3JTs9XWigMKrSz9DF7IFsE8h/pub?gid=838611397&single=true&output=csv",
+        "200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSMYZUD4EVdGIcXvzNzcI-6OKJ8RB40laGtZmxvKvFwQXMJQ_N2Vk3wX8aK728xtVOyPLU1y0NPc4RK/pub?gid=312038024&single=true&output=csv",
     },
 }
 
