@@ -6,339 +6,340 @@ import pandas as pd
 import numpy as np
 import requests
 import io
+import re
 
 dash.register_page(__name__, path="/battery", name="Battery", order=0)
 
 # ── Google Sheets CSV URLs ────────────────────────────────────────────────────
 BATTERY_GROUPS = {
     "Powerstream 300mg": {
-        "100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-ePNOrienMhNPNm-EMpMeQcIlcHRQ5JliV74yGICxAw_yUmN227IheSb1N7X4fMOVN6Hi0_CqVktP/pub?gid=801839912&single=true&output=csv",
-        "150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPGghzzrQr23vE295LtwRCLz1ozj3yrdxVM3bKTjgSwbW-MYmsd82W3JTs9XWigMKrSz9DF7IFsE8h/pub?gid=838611397&single=true&output=csv",
-        "200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSMYZUD4EVdGIcXvzNzcI-6OKJ8RB40laGtZmxvKvFwQXMJQ_N2Vk3wX8aK728xtVOyPLU1y0NPc4RK/pub?gid=312038024&single=true&output=csv",
+        "Powerstream 300mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-ePNOrienMhNPNm-EMpMeQcIlcHRQ5JliV74yGICxAw_yUmN227IheSb1N7X4fMOVN6Hi0_CqVktP/pub?gid=801839912&single=true&output=csv",
+        "Powerstream 300mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPGghzzrQr23vE295LtwRCLz1ozj3yrdxVM3bKTjgSwbW-MYmsd82W3JTs9XWigMKrSz9DF7IFsE8h/pub?gid=838611397&single=true&output=csv",
+        "Powerstream 300mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSMYZUD4EVdGIcXvzNzcI-6OKJ8RB40laGtZmxvKvFwQXMJQ_N2Vk3wX8aK728xtVOyPLU1y0NPc4RK/pub?gid=312038024&single=true&output=csv",
     },
 }
 
-# ── Colab helper functions (verbatim logic) ───────────────────────────────────
+# ── Helper functions — exact Colab logic ─────────────────────────────────────
 
-def _detect_columns(df):
-    """Return (time_col, volt_col, current_col) or raise."""
-    cols_lower = {c: c.lower().strip() for c in df.columns}
+def find_col(df, candidates):
+    """Find first matching column by exact name, then by substring."""
+    lower_map = {c.lower().strip(): c for c in df.columns}
+    for cand in candidates:
+        key = cand.lower().strip()
+        if key in lower_map:
+            return lower_map[key]
+    for c in df.columns:
+        c_low = c.lower().strip()
+        if any(cand.lower().strip() in c_low for cand in candidates):
+            return c
+    raise ValueError(f"Could not find any of these columns: {candidates}")
 
-    # Time column
-    time_col = next((c for c, cl in cols_lower.items()
-                     if cl in ("time/s", "time") or cl.startswith("time/s")), None)
-    if time_col is None:
-        time_col = next((c for c, cl in cols_lower.items() if "time" in cl), None)
 
-    # Voltage column — BioLogic uses "Ewe/V"
-    volt_col = next((c for c, cl in cols_lower.items()
-                     if cl in ("ewe/v", "voltage/v", "v/v", "ewe/v ")), None)
-    if volt_col is None:
-        volt_col = next((c for c, cl in cols_lower.items()
-                         if "ewe" in cl or "volt" in cl), None)
-
-    # Current column — BioLogic exports vary: "<I>/mA", "I/mA", "control/V/mA", or ox/red sign
-    current_col = next((c for c, cl in cols_lower.items()
-                        if any(k in cl for k in ("<i>/ma", "i/ma", "i /ma", "current/ma"))), None)
-    # BioLogic fallback: use ox/red column (1=charge, 0=discharge) + dq/mA.h for capacity
-    # but we still need a current proxy; use "control/v/ma" which holds the set current
-    if current_col is None:
-        current_col = next((c for c, cl in cols_lower.items()
-                            if "control/v/ma" in cl or "control/ma" in cl), None)
-    # Last resort: any column with /ma in name
-    if current_col is None:
-        current_col = next((c for c, cl in cols_lower.items()
-                            if "/ma" in cl and "dq" not in cl and "q-q" not in cl), None)
-
-    if not all([time_col, volt_col, current_col]):
-        raise ValueError(
-            f"Could not find required columns.\n"
-            f"  time_col={time_col}, volt_col={volt_col}, current_col={current_col}\n"
-            f"  Available: {list(df.columns)}"
-        )
-    return time_col, volt_col, current_col
+def numeric_clean(df, cols):
+    out = df.copy()
+    for c in cols:
+        out[c] = pd.to_numeric(out[c], errors="coerce")
+    return out.dropna(subset=cols).reset_index(drop=True)
 
 
 def build_current_segments(df, time_col, volt_col, current_col,
                             min_current_ma=0.1, min_points=2):
-    """
-    Split df into charge / discharge segments.
-    Priority:
-      1. 'half cycle' column (BioLogic MPT export)
-      2. 'Ns' column (BioLogic sequence number — increments each half-cycle)
-      3. 'ox/red' column (1=charge, 0=discharge)
-      4. Sign of current column
-    Returns list of dicts sorted by start_time.
-    """
+    df = numeric_clean(df, [time_col, volt_col, current_col])
     segments = []
-    cols_lower = {c.lower().strip(): c for c in df.columns}
-
-    half_col = cols_lower.get("half cycle")
-    ns_col   = cols_lower.get("ns")
-    oxred_col = next((v for k, v in cols_lower.items() if k == "ox/red"), None)
-
-    def _add_seg(grp, kind):
-        grp = grp.reset_index(drop=True)
-        if len(grp) < min_points:
-            return
-        t = pd.to_numeric(grp[time_col], errors="coerce")
-        segments.append(dict(kind=kind, df=grp, start_time=t.iloc[0]))
-
-    if half_col is not None:
-        for _, grp in df.groupby(half_col, sort=False):
-            I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
-            kind = "discharge" if I_mean < 0 else "charge"
-            _add_seg(grp, kind)
-
-    elif ns_col is not None:
-        # Ns increments every half-cycle; also use ox/red if available to label kind
-        for ns_val, grp in df.groupby(pd.to_numeric(df[ns_col], errors="coerce"), sort=True):
-            if oxred_col is not None:
-                or_mean = pd.to_numeric(grp[oxred_col], errors="coerce").mean()
-                kind = "charge" if or_mean >= 0.5 else "discharge"
-            else:
-                I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
-                kind = "discharge" if I_mean < 0 else "charge"
-            _add_seg(grp, kind)
-
-    elif oxred_col is not None:
-        ox = pd.to_numeric(df[oxred_col], errors="coerce").fillna(-1)
-        group_id = (ox != ox.shift()).cumsum()
-        for _, grp in df.groupby(group_id):
-            or_mean = pd.to_numeric(grp[oxred_col], errors="coerce").mean()
-            kind = "charge" if or_mean >= 0.5 else "discharge"
-            _add_seg(grp, kind)
-
-    else:
-        I_num = pd.to_numeric(df[current_col], errors="coerce")
-        sign = np.sign(I_num).fillna(0)
-        group_id = (sign != sign.shift()).cumsum()
-        for _, grp in df.groupby(group_id):
-            I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
-            if abs(I_mean) < min_current_ma:
+    half_cycle_col = next(
+        (c for c in df.columns if c.lower().strip() == "half cycle"), None
+    )
+    if half_cycle_col:
+        for _, g in df.groupby(half_cycle_col, sort=True):
+            g = g[g[current_col].abs() > min_current_ma].copy()
+            if len(g) < min_points:
                 continue
-            kind = "discharge" if I_mean < 0 else "charge"
-            _add_seg(grp, kind)
-
-    segments.sort(key=lambda s: s["start_time"])
-    return segments
+            segments.append({
+                "data": g.reset_index(drop=True),
+                "start_time": g[time_col].iloc[0],
+                "median_current_ma": g[current_col].median(),
+                "abs_median_current_ma": g[current_col].abs().median()
+            })
+    else:
+        nz = df[df[current_col].abs() > min_current_ma].copy()
+        if len(nz) == 0:
+            return []
+        nz["_sign"] = np.sign(nz[current_col])
+        nz["_seg_id"] = (nz["_sign"] != nz["_sign"].shift()).cumsum()
+        for _, g in nz.groupby("_seg_id", sort=True):
+            if len(g) < min_points:
+                continue
+            segments.append({
+                "data": g.drop(columns=["_sign", "_seg_id"], errors="ignore").reset_index(drop=True),
+                "start_time": g[time_col].iloc[0],
+                "median_current_ma": g[current_col].median(),
+                "abs_median_current_ma": g[current_col].abs().median()
+            })
+    return sorted(segments, key=lambda s: s["start_time"])
 
 
 def first_charge_discharge_pair(df, min_current_ma=1.0):
-    """
-    Find the best charge / discharge pair from df.
-    Discharge = segment with HIGHEST starting voltage.
-    Charge = segment that comes just BEFORE that discharge.
-    Returns (charge_seg, discharge_seg, time_col, volt_col, current_col).
-    charge_seg may be None.
-    """
-    time_col, volt_col, current_col = _detect_columns(df)
-    segments = build_current_segments(df, time_col, volt_col, current_col,
-                                      min_current_ma=min_current_ma)
+    time_col    = find_col(df, ["time/s", "time"])
+    volt_col    = find_col(df, ["Ewe/V", "Voltage/V", "Voltage", "Cell voltage / V"])
+    # Broaden current column search to include BioLogic's "control/V/mA"
+    current_col = find_col(df, ["<I>/mA", "I/mA", "control/mA", "control/V/mA", "Current/mA"])
 
-    discharge_segs = [s for s in segments if s["kind"] == "discharge"]
-    if not discharge_segs:
-        raise ValueError("No discharge segments found in data.")
+    segments = build_current_segments(df, time_col, volt_col, current_col, min_current_ma)
 
-    # pick discharge with highest starting voltage
-    def _start_v(seg):
-        v = pd.to_numeric(seg["df"][volt_col], errors="coerce")
-        return v.dropna().iloc[0] if len(v.dropna()) > 0 else -np.inf
+    if len(segments) < 2:
+        raise ValueError("Could not find both charge and discharge segments.")
 
-    dis_seg = max(discharge_segs, key=_start_v)
+    charge_candidates = [s for s in segments if s["median_current_ma"] > min_current_ma]
+    discharge_candidates = [s for s in segments if s["median_current_ma"] < -min_current_ma]
 
-    # charge = segment just before the chosen discharge
-    dis_idx = segments.index(dis_seg)
-    cha_seg = None
-    for s in reversed(segments[:dis_idx]):
-        if s["kind"] == "charge":
-            cha_seg = s
-            break
+    if not charge_candidates or not discharge_candidates:
+        first_two = sorted(segments[:2], key=lambda s: s["abs_median_current_ma"])
+        return first_two[0], first_two[1], time_col, volt_col, current_col
 
-    return cha_seg, dis_seg, time_col, volt_col, current_col
+    # Pick the discharge segment with the highest starting voltage
+    best_discharge = max(
+        discharge_candidates,
+        key=lambda s: pd.to_numeric(s["data"][volt_col], errors="coerce").iloc[0]
+    )
+
+    # Pick the charge segment that comes just before that discharge
+    discharge_start_time = best_discharge["start_time"]
+    charges_before = [s for s in charge_candidates if s["start_time"] < discharge_start_time]
+    best_charge = charges_before[-1] if charges_before else charge_candidates[0]
+
+    return best_charge, best_discharge, time_col, volt_col, current_col
 
 
 def segment_capacity_mAh(seg_df, time_col, current_col, kind):
-    """
-    Return cumulative capacity array (mA·h).
-    Checks several BioLogic column name variants before falling back to integration.
-    """
-    cols_lower = {c.lower().strip(): c for c in seg_df.columns}
+    candidates = (
+        ["Q charge/mA.h", "Q charge/mAh", "Charge capacity/mA.h"]
+        if kind == "charge" else
+        ["Q discharge/mA.h", "Q discharge/mAh", "Discharge capacity/mA.h"]
+    ) + ["Capacity/mA.h", "Q charge/discharge/mA.h"]
 
-    # Possible pre-computed capacity column names (BioLogic variants)
-    if kind == "discharge":
-        candidates = ["q discharge/mA.h", "q discharge/ma.h", "dq/ma.h", "(q-qo)/ma.h"]
-    else:
-        candidates = ["q charge/mA.h", "q charge/ma.h", "dq/ma.h", "(q-qo)/ma.h"]
+    for c in candidates:
+        if c in seg_df.columns:
+            cap = pd.to_numeric(seg_df[c], errors="coerce").reset_index(drop=True)
+            cap = cap - cap.iloc[0]
+            if cap.dropna().diff().median() < 0:
+                cap = -cap
+            cap = cap.abs()
+            if cap.notna().sum() > 1 and cap.max() > 0:
+                return cap.to_numpy()
 
-    q_col = next((cols_lower[c] for c in candidates if c in cols_lower), None)
-
-    if q_col is not None:
-        q = pd.to_numeric(seg_df[q_col], errors="coerce").abs()
-        # dq/mA.h is per-step increments — cumsum to get total capacity
-        if "dq" in q_col.lower():
-            q = q.cumsum()
-        return q.values
-
-    # fallback: trapezoidal integration of |I| dt
-    t = pd.to_numeric(seg_df[time_col], errors="coerce").values
-    I = pd.to_numeric(seg_df[current_col], errors="coerce").abs().values
+    # Fallback: integrate |I| dt
+    t = pd.to_numeric(seg_df[time_col], errors="coerce").to_numpy()
+    i = pd.to_numeric(seg_df[current_col], errors="coerce").abs().to_numpy()
     dt = np.diff(t, prepend=t[0])
-    q_mAh = np.cumsum(np.abs(I) * dt) / 3600.0
-    return q_mAh
+    dt[dt < 0] = 0
+    return np.cumsum(i * dt / 3600.0)
 
 
 def smooth_series(y, window=25, passes=1):
-    s = pd.Series(y, dtype=float)
+    y = pd.Series(pd.to_numeric(y, errors="coerce")).reset_index(drop=True)
+    if window is None or window <= 1:
+        return y.to_numpy()
+    y_smooth = y.copy()
     for _ in range(passes):
-        s = s.rolling(window, center=True, min_periods=1).mean()
-    return s.values
+        y_smooth = y_smooth.rolling(window=window, center=True, min_periods=1).mean()
+    return y_smooth.to_numpy()
 
 
-# ── Data fetching ─────────────────────────────────────────────────────────────
+# ── Data loading — exact Colab chunk 2 logic ─────────────────────────────────
 
-def fetch_csv(url: str) -> pd.DataFrame:
-    r = requests.get(url, timeout=15)
-    r.raise_for_status()
-    df = pd.read_csv(io.StringIO(r.text))
-    df.columns = [c.strip() for c in df.columns]
-    return df
-
-
-def load_battery_group(group_name: str) -> dict:
+def load_battery_group(group_name: str) -> list:
     """
-    Returns dict keyed by discharge-rate label, value is
-    {'charge': seg_df|None, 'discharge': seg_df,
-     'time_col': ..., 'volt_col': ..., 'current_col': ...}
+    Returns list of record dicts (one per discharge rate), matching Colab structure:
+      battery, label, discharge_mA, df_charge, df_discharge, df_full,
+      energy_mWh, max_voltage, power_mW, time_col, volt_col, current_col
     """
-    urls = BATTERY_GROUPS[group_name]
-    result = {}
-    for label, url in urls.items():
+    csv_urls = BATTERY_GROUPS[group_name]
+    records = []
+
+    for label, url in csv_urls.items():
+        match = re.search(r'(\d+\.?\d*)\s*mA$', label, re.IGNORECASE)
+        if not match:
+            print(f"  SKIP {label} — could not parse discharge current from label")
+            continue
+
+        discharge_mA = float(match.group(1))
+        battery = label[:match.start()].strip()
+
         try:
-            df = fetch_csv(url)
-            cha, dis, tc, vc, ic = first_charge_discharge_pair(df)
-            result[label] = dict(charge=cha["df"] if cha else None,
-                                 discharge=dis["df"],
-                                 time_col=tc, volt_col=vc, current_col=ic)
+            r = requests.get(url, timeout=20)
+            r.raise_for_status()
+            df = pd.read_csv(io.StringIO(r.text), engine="python")
+
+            charge_seg, discharge_seg, time_col, volt_col, current_col = \
+                first_charge_discharge_pair(df, min_current_ma=1.0)
+
+            charge_df    = charge_seg["data"]
+            discharge_df = discharge_seg["data"]
+
+            max_voltage = pd.to_numeric(charge_df[volt_col], errors="coerce").max()
+
+            Q_dis = segment_capacity_mAh(discharge_df, time_col, current_col, kind="discharge")
+            V_dis = pd.to_numeric(discharge_df[volt_col], errors="coerce").values
+            E_mWh = abs(np.trapezoid(V_dis[:len(Q_dis)], Q_dis))
+
+            t     = pd.to_numeric(discharge_df[time_col], errors="coerce")
+            t_h   = (t.iloc[-1] - t.iloc[0]) / 3600
+            P_mW  = E_mWh / t_h if t_h > 0 else discharge_mA * float(np.nanmean(V_dis))
+
+            records.append({
+                "battery":      battery,
+                "label":        label,
+                "discharge_mA": discharge_mA,
+                "df_charge":    charge_df,
+                "df_discharge": discharge_df,
+                "energy_mWh":   E_mWh,
+                "max_voltage":  max_voltage,
+                "power_mW":     P_mW,
+                "time_col":     time_col,
+                "volt_col":     volt_col,
+                "current_col":  current_col,
+            })
+            print(f"  ✓ {label:<45} {discharge_mA:>6.0f} mA  "
+                  f"energy={E_mWh:.2f} mWh  max_V={max_voltage:.3f} V")
+
         except Exception as e:
-            print(f"[battery] {group_name} / {label}: {e}")
-    return result
+            print(f"  ✗ {label}: {e}")
+
+    return sorted(records, key=lambda r: r["discharge_mA"])
 
 
-# ── Chart builders ────────────────────────────────────────────────────────────
+# ── Chart builders — exact Colab plot logic, translated to Plotly ─────────────
 
-COLORS = ["#00bfff", "#ff6b35", "#00e676", "#ffd600", "#ff4081"]
+COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]  # tab10-like
 
 
-def fig_capacity(group_data: dict) -> go.Figure:
-    """Capacity Curves: Q (mA·h) vs Voltage, one trace per discharge rate."""
+def fig_capacity(records: list) -> go.Figure:
+    """Voltage vs Capacity — both charge (dashed) and discharge (solid)."""
     fig = go.Figure()
-    for i, (label, d) in enumerate(sorted(group_data.items())):
-        dis = d["discharge"]
-        tc, vc, ic = d["time_col"], d["volt_col"], d["current_col"]
-        Q = segment_capacity_mAh(dis, tc, ic, "discharge")
-        V = pd.to_numeric(dis[vc], errors="coerce").values[:len(Q)]
-        V_sm = smooth_series(V)
+    for i, r in enumerate(records):
+        color = COLORS[i % len(COLORS)]
+        I_dis = r["discharge_mA"]
+        time_col    = r["time_col"]
+        volt_col    = r["volt_col"]
+        current_col = r["current_col"]
+
+        # Discharge
+        dis   = r["df_discharge"]
+        Q_dis = segment_capacity_mAh(dis, time_col, current_col, kind="discharge")
+        V_dis = smooth_series(pd.to_numeric(dis[volt_col], errors="coerce"), window=25)
+        n = min(len(Q_dis), len(V_dis))
         fig.add_trace(go.Scatter(
-            x=Q, y=V_sm,
-            mode="lines", name=label,
-            line=dict(color=COLORS[i % len(COLORS)], width=2)
+            x=Q_dis[:n], y=V_dis[:n],
+            mode="lines", name=f"Discharge @ {I_dis:.0f} mA",
+            line=dict(color=color, width=2)
         ))
+
+        # Charge
+        chg   = r["df_charge"]
+        Q_chg = segment_capacity_mAh(chg, time_col, current_col, kind="charge")
+        V_chg = smooth_series(pd.to_numeric(chg[volt_col], errors="coerce"), window=25)
+        n2 = min(len(Q_chg), len(V_chg))
+        fig.add_trace(go.Scatter(
+            x=Q_chg[:n2], y=V_chg[:n2],
+            mode="lines", name=f"Charge (cut @ {Q_chg.max():.2f} mAh)",
+            line=dict(color=color, width=2, dash="dash")
+        ))
+
     fig.update_layout(
         template="plotly_dark",
-        xaxis_title="Capacity (mA·h)",
+        xaxis_title="Capacity (mAh)",
         yaxis_title="Voltage (V)",
-        legend_title="Discharge Rate",
+        legend=dict(font=dict(size=9), x=0.65, y=0.5),
         margin=dict(l=50, r=20, t=30, b=50),
     )
     return fig
 
 
-def fig_voltage_time(group_data: dict) -> go.Figure:
-    """Voltage vs Time (s): discharge segment, time zeroed."""
+def fig_voltage_time(records: list) -> go.Figure:
+    """Voltage vs Time (discharge only, time zeroed)."""
     fig = go.Figure()
-    for i, (label, d) in enumerate(sorted(group_data.items())):
-        dis = d["discharge"]
-        tc, vc = d["time_col"], d["volt_col"]
-        t = pd.to_numeric(dis[tc], errors="coerce")
-        V = pd.to_numeric(dis[vc], errors="coerce")
-        t = t - t.iloc[0]          # zero the time axis
-        V_sm = smooth_series(V.values)
+    for i, r in enumerate(records):
+        color = COLORS[i % len(COLORS)]
+        I_dis    = r["discharge_mA"]
+        time_col = r["time_col"]
+        volt_col = r["volt_col"]
+
+        dis = r["df_discharge"].copy().reset_index(drop=True)
+        t   = pd.to_numeric(dis[time_col], errors="coerce")
+        t   = t - t.iloc[0]
+        v   = smooth_series(dis[volt_col], window=25, passes=1)
+
         fig.add_trace(go.Scatter(
-            x=t.values, y=V_sm,
-            mode="lines", name=label,
-            line=dict(color=COLORS[i % len(COLORS)], width=2)
+            x=t.values, y=v,
+            mode="lines", name=f"Discharge @ {I_dis:.0f} mA",
+            line=dict(color=color, width=2)
         ))
+
     fig.update_layout(
         template="plotly_dark",
         xaxis_title="Time (s)",
         yaxis_title="Voltage (V)",
-        legend_title="Discharge Rate",
+        legend=dict(font=dict(size=9), x=0.65, y=0.9),
         margin=dict(l=50, r=20, t=30, b=50),
     )
     return fig
 
 
-def fig_energy_power(group_data: dict) -> go.Figure:
-    """Energy vs Power scatter: one point per discharge rate."""
+def fig_energy_power(records: list) -> go.Figure:
+    """Total Energy vs Discharge Power with linear fit."""
+    powers_mW  = np.array([r["power_mW"]   for r in records])
+    energies   = np.array([r["energy_mWh"] for r in records])
+    labels_mA  = [f'{r["discharge_mA"]:.0f} mA' for r in records]
+
     fig = go.Figure()
-    labels, energies, powers = [], [], []
-    for i, (label, d) in enumerate(sorted(group_data.items())):
-        dis = d["discharge"]
-        tc, vc, ic = d["time_col"], d["volt_col"], d["current_col"]
-        Q = segment_capacity_mAh(dis, tc, ic, "discharge")
-        V = pd.to_numeric(dis[vc], errors="coerce").values[:len(Q)]
-        E_mWh = abs(np.trapezoid(V, Q))
 
-        t = pd.to_numeric(dis[tc], errors="coerce")
-        t_h = (t.iloc[-1] - t.iloc[0]) / 3600.0
-        if t_h > 0:
-            P_mW = E_mWh / t_h
-        else:
-            I_dis = pd.to_numeric(dis[ic], errors="coerce").abs().mean()
-            P_mW = I_dis * np.nanmean(V)
+    # Scatter points
+    fig.add_trace(go.Scatter(
+        x=powers_mW, y=energies,
+        mode="markers+text",
+        text=[f'({p:.0f} mW, {e:.1f} mWh)<br>{lbl}'
+              for p, e, lbl in zip(powers_mW, energies, labels_mA)],
+        textposition="top right",
+        textfont=dict(size=9),
+        marker=dict(color="darkorange", size=10),
+        name="Measured data"
+    ))
 
-        labels.append(label)
-        energies.append(E_mWh)
-        powers.append(P_mW)
+    # Linear fit
+    eq_str = ""
+    if len(powers_mW) >= 2:
+        coeffs = np.polyfit(powers_mW, energies, 1)
+        m, b   = coeffs
+        P_fit  = np.linspace(0, max(powers_mW) * 1.3, 300)
+        E_fit  = np.polyval(coeffs, P_fit)
+        R2     = 1 - np.sum((energies - np.polyval(coeffs, powers_mW)) ** 2) / \
+                     np.sum((energies - energies.mean()) ** 2)
+        eq_str = f"E = {m:.3f}·P + {b:.1f},  R²={R2:.2f}"
         fig.add_trace(go.Scatter(
-            x=[P_mW], y=[E_mWh],
-            mode="markers+text",
-            name=label,
-            text=[label],
-            textposition="top center",
-            marker=dict(color=COLORS[i % len(COLORS)], size=12)
+            x=P_fit, y=E_fit,
+            mode="lines",
+            name=eq_str,
+            line=dict(color="steelblue", width=2)
         ))
+
     fig.update_layout(
         template="plotly_dark",
-        xaxis_title="Power (mW)",
-        yaxis_title="Energy (mW·h)",
-        legend_title="Discharge Rate",
+        xaxis=dict(title="Discharge Power (mW)", rangemode="tozero"),
+        yaxis=dict(title="Total Energy (mWh)",   rangemode="tozero"),
+        legend=dict(font=dict(size=10)),
         margin=dict(l=50, r=20, t=30, b=50),
     )
     return fig
 
 
-def tbl_summary(group_data: dict):
-    """Summary table rows."""
+def tbl_summary(records: list) -> list:
     rows = []
-    for label, d in sorted(group_data.items()):
-        dis = d["discharge"]
-        tc, vc, ic = d["time_col"], d["volt_col"], d["current_col"]
-        Q = segment_capacity_mAh(dis, tc, ic, "discharge")
-        V = pd.to_numeric(dis[vc], errors="coerce").values[:len(Q)]
-        E_mWh = abs(np.trapezoid(V, Q))
-
-        t = pd.to_numeric(dis[tc], errors="coerce")
-        t_h = (t.iloc[-1] - t.iloc[0]) / 3600.0
-        P_mW = (E_mWh / t_h) if t_h > 0 else np.nan
-
+    for r in records:
         rows.append({
-            "Discharge Rate": label,
-            "Capacity (mA·h)": f"{Q[-1]:.3f}" if len(Q) else "—",
-            "Energy (mW·h)": f"{E_mWh:.3f}",
-            "Avg Power (mW)": f"{P_mW:.2f}" if np.isfinite(P_mW) else "—",
-            "Avg Voltage (V)": f"{np.nanmean(V):.4f}",
+            "Discharge Rate":  f'{r["discharge_mA"]:.0f} mA',
+            "Energy (mWh)":    f'{r["energy_mWh"]:.3f}',
+            "Avg Power (mW)":  f'{r["power_mW"]:.2f}',
+            "Max Voltage (V)": f'{r["max_voltage"]:.4f}',
         })
     return rows
 
@@ -346,7 +347,7 @@ def tbl_summary(group_data: dict):
 # ── Layout ────────────────────────────────────────────────────────────────────
 
 layout = html.Div([
-    dcc.Store(id="batt-group-data"),
+    dcc.Store(id="batt-records-store"),
 
     html.H4("🔋 Battery Characterization", className="mb-3"),
 
@@ -371,10 +372,10 @@ layout = html.Div([
     ], className="mb-4"),
 
     dbc.Tabs([
-        dbc.Tab(label="Capacity Curves",   tab_id="cap"),
-        dbc.Tab(label="Voltage vs Time",   tab_id="vt"),
-        dbc.Tab(label="Energy vs Power",   tab_id="ep"),
-        dbc.Tab(label="Summary Table",     tab_id="tbl"),
+        dbc.Tab(label="Capacity Curves",  tab_id="cap"),
+        dbc.Tab(label="Voltage vs Time",  tab_id="vt"),
+        dbc.Tab(label="Energy vs Power",  tab_id="ep"),
+        dbc.Tab(label="Summary Table",    tab_id="tbl"),
     ], id="batt-tabs", active_tab="cap", className="mb-3"),
 
     html.Div(id="batt-tab-content"),
@@ -384,7 +385,7 @@ layout = html.Div([
 # ── Callbacks ─────────────────────────────────────────────────────────────────
 
 @callback(
-    Output("batt-group-data", "data"),
+    Output("batt-records-store", "data"),
     Output("batt-status", "children"),
     Input("batt-load-btn", "n_clicks"),
     State("batt-group-dropdown", "value"),
@@ -392,30 +393,37 @@ layout = html.Div([
 )
 def load_data(n_clicks, group_name):
     if not group_name:
-        return {}, "No battery selected."
+        return [], "No battery selected."
     try:
-        raw = load_battery_group(group_name)
-        if not raw:
-            return {}, "⚠️ No data loaded — check URL access."
-        # Serialise DataFrames to JSON for dcc.Store
-        serialised = {}
-        for label, d in raw.items():
-            serialised[label] = {
-                "discharge": d["discharge"].to_json(orient="split"),
-                "charge": d["charge"].to_json(orient="split") if d["charge"] is not None else None,
-                "time_col": d["time_col"],
-                "volt_col": d["volt_col"],
-                "current_col": d["current_col"],
-            }
-        return serialised, f"✅ Loaded {len(raw)} discharge rates for {group_name}."
+        records = load_battery_group(group_name)
+        if not records:
+            return [], "⚠️ No data loaded — check URL access and column names."
+
+        # Serialise DataFrames for dcc.Store
+        serialised = []
+        for r in records:
+            serialised.append({
+                "battery":      r["battery"],
+                "label":        r["label"],
+                "discharge_mA": r["discharge_mA"],
+                "df_charge":    r["df_charge"].to_json(orient="split"),
+                "df_discharge": r["df_discharge"].to_json(orient="split"),
+                "energy_mWh":   r["energy_mWh"],
+                "max_voltage":  r["max_voltage"],
+                "power_mW":     r["power_mW"],
+                "time_col":     r["time_col"],
+                "volt_col":     r["volt_col"],
+                "current_col":  r["current_col"],
+            })
+        return serialised, f"✅ Loaded {len(records)} discharge rates for {group_name}."
     except Exception as e:
-        return {}, f"❌ Error: {e}"
+        return [], f"❌ Error: {e}"
 
 
 @callback(
     Output("batt-tab-content", "children"),
     Input("batt-tabs", "active_tab"),
-    Input("batt-group-data", "data"),
+    Input("batt-records-store", "data"),
     prevent_initial_call=True,
 )
 def render_tab(active_tab, store_data):
@@ -423,24 +431,30 @@ def render_tab(active_tab, store_data):
         return dbc.Alert("Click 'Load / Refresh Data' to fetch battery data.", color="secondary")
 
     # Deserialise
-    group_data = {}
-    for label, d in store_data.items():
-        group_data[label] = {
-            "discharge": pd.read_json(io.StringIO(d["discharge"]), orient="split"),
-            "charge": pd.read_json(io.StringIO(d["charge"]), orient="split") if d["charge"] else None,
-            "time_col": d["time_col"],
-            "volt_col": d["volt_col"],
-            "current_col": d["current_col"],
-        }
+    records = []
+    for s in store_data:
+        records.append({
+            "battery":      s["battery"],
+            "label":        s["label"],
+            "discharge_mA": s["discharge_mA"],
+            "df_charge":    pd.read_json(io.StringIO(s["df_charge"]),    orient="split"),
+            "df_discharge": pd.read_json(io.StringIO(s["df_discharge"]), orient="split"),
+            "energy_mWh":   s["energy_mWh"],
+            "max_voltage":  s["max_voltage"],
+            "power_mW":     s["power_mW"],
+            "time_col":     s["time_col"],
+            "volt_col":     s["volt_col"],
+            "current_col":  s["current_col"],
+        })
 
     if active_tab == "cap":
-        return dcc.Graph(figure=fig_capacity(group_data), style={"height": "480px"})
+        return dcc.Graph(figure=fig_capacity(records),     style={"height": "500px"})
     elif active_tab == "vt":
-        return dcc.Graph(figure=fig_voltage_time(group_data), style={"height": "480px"})
+        return dcc.Graph(figure=fig_voltage_time(records), style={"height": "500px"})
     elif active_tab == "ep":
-        return dcc.Graph(figure=fig_energy_power(group_data), style={"height": "480px"})
+        return dcc.Graph(figure=fig_energy_power(records), style={"height": "500px"})
     elif active_tab == "tbl":
-        rows = tbl_summary(group_data)
+        rows = tbl_summary(records)
         if not rows:
             return dbc.Alert("No summary data.", color="warning")
         return dash_table.DataTable(
