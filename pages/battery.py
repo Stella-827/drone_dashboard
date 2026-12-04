@@ -148,7 +148,7 @@ def fetch_and_parse(label: str, url: str) -> dict | None:
     # --- Energy (mWh) via trapezoid: E = ∫V·dQ ---
     if len(Q_dis) > 1 and not df_dis.empty:
         V_dis = pd.to_numeric(df_dis[volt_col], errors="coerce").values[:len(Q_dis)]
-        E_mWh = float(abs(np.trapz(V_dis, Q_dis)))
+        E_mWh = float(abs(np.trapezoid(V_dis, Q_dis)))
     else:
         E_mWh = 0.0
 
