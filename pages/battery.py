@@ -22,14 +22,40 @@ BATTERY_GROUPS = {
 
 def _detect_columns(df):
     """Return (time_col, volt_col, current_col) or raise."""
-    time_col = next((c for c in df.columns if "time" in c.lower()), None)
-    volt_col = next((c for c in df.columns if c.strip().lower() in ("ewe/v", "voltage/v", "v/v")), None)
+    cols_lower = {c: c.lower().strip() for c in df.columns}
+
+    # Time column
+    time_col = next((c for c, cl in cols_lower.items()
+                     if cl in ("time/s", "time") or cl.startswith("time/s")), None)
+    if time_col is None:
+        time_col = next((c for c, cl in cols_lower.items() if "time" in cl), None)
+
+    # Voltage column — BioLogic uses "Ewe/V"
+    volt_col = next((c for c, cl in cols_lower.items()
+                     if cl in ("ewe/v", "voltage/v", "v/v", "ewe/v ")), None)
     if volt_col is None:
-        volt_col = next((c for c in df.columns if "ewe" in c.lower() or "volt" in c.lower()), None)
-    current_col = next((c for c in df.columns
-                        if any(k in c.lower() for k in ("<i>/ma", "i/ma", "current/ma", "<i>"))), None)
+        volt_col = next((c for c, cl in cols_lower.items()
+                         if "ewe" in cl or "volt" in cl), None)
+
+    # Current column — BioLogic exports vary: "<I>/mA", "I/mA", "control/V/mA", or ox/red sign
+    current_col = next((c for c, cl in cols_lower.items()
+                        if any(k in cl for k in ("<i>/ma", "i/ma", "i /ma", "current/ma"))), None)
+    # BioLogic fallback: use ox/red column (1=charge, 0=discharge) + dq/mA.h for capacity
+    # but we still need a current proxy; use "control/v/ma" which holds the set current
+    if current_col is None:
+        current_col = next((c for c, cl in cols_lower.items()
+                            if "control/v/ma" in cl or "control/ma" in cl), None)
+    # Last resort: any column with /ma in name
+    if current_col is None:
+        current_col = next((c for c, cl in cols_lower.items()
+                            if "/ma" in cl and "dq" not in cl and "q-q" not in cl), None)
+
     if not all([time_col, volt_col, current_col]):
-        raise ValueError(f"Could not find required columns. Found: {list(df.columns)}")
+        raise ValueError(
+            f"Could not find required columns.\n"
+            f"  time_col={time_col}, volt_col={volt_col}, current_col={current_col}\n"
+            f"  Available: {list(df.columns)}"
+        )
     return time_col, volt_col, current_col
 
 
@@ -37,36 +63,62 @@ def build_current_segments(df, time_col, volt_col, current_col,
                             min_current_ma=0.1, min_points=2):
     """
     Split df into charge / discharge segments.
-    Uses 'half cycle' column if present (BioLogic native),
-    otherwise groups by sign of current.
+    Priority:
+      1. 'half cycle' column (BioLogic MPT export)
+      2. 'Ns' column (BioLogic sequence number — increments each half-cycle)
+      3. 'ox/red' column (1=charge, 0=discharge)
+      4. Sign of current column
     Returns list of dicts sorted by start_time.
     """
     segments = []
+    cols_lower = {c.lower().strip(): c for c in df.columns}
 
-    half_col = next((c for c in df.columns if "half cycle" in c.lower()), None)
+    half_col = cols_lower.get("half cycle")
+    ns_col   = cols_lower.get("ns")
+    oxred_col = next((v for k, v in cols_lower.items() if k == "ox/red"), None)
+
+    def _add_seg(grp, kind):
+        grp = grp.reset_index(drop=True)
+        if len(grp) < min_points:
+            return
+        t = pd.to_numeric(grp[time_col], errors="coerce")
+        segments.append(dict(kind=kind, df=grp, start_time=t.iloc[0]))
 
     if half_col is not None:
-        for hc_val, grp in df.groupby(half_col, sort=False):
-            grp = grp.reset_index(drop=True)
+        for _, grp in df.groupby(half_col, sort=False):
             I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
-            if abs(I_mean) < min_current_ma or len(grp) < min_points:
-                continue
             kind = "discharge" if I_mean < 0 else "charge"
-            t = pd.to_numeric(grp[time_col], errors="coerce")
-            segments.append(dict(kind=kind, df=grp, start_time=t.iloc[0]))
+            _add_seg(grp, kind)
+
+    elif ns_col is not None:
+        # Ns increments every half-cycle; also use ox/red if available to label kind
+        for ns_val, grp in df.groupby(pd.to_numeric(df[ns_col], errors="coerce"), sort=True):
+            if oxred_col is not None:
+                or_mean = pd.to_numeric(grp[oxred_col], errors="coerce").mean()
+                kind = "charge" if or_mean >= 0.5 else "discharge"
+            else:
+                I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
+                kind = "discharge" if I_mean < 0 else "charge"
+            _add_seg(grp, kind)
+
+    elif oxred_col is not None:
+        ox = pd.to_numeric(df[oxred_col], errors="coerce").fillna(-1)
+        group_id = (ox != ox.shift()).cumsum()
+        for _, grp in df.groupby(group_id):
+            or_mean = pd.to_numeric(grp[oxred_col], errors="coerce").mean()
+            kind = "charge" if or_mean >= 0.5 else "discharge"
+            _add_seg(grp, kind)
+
     else:
         I_num = pd.to_numeric(df[current_col], errors="coerce")
         sign = np.sign(I_num).fillna(0)
-        # group consecutive same-sign blocks
         group_id = (sign != sign.shift()).cumsum()
-        for gid, grp in df.groupby(group_id):
-            grp = grp.reset_index(drop=True)
+        for _, grp in df.groupby(group_id):
             I_mean = pd.to_numeric(grp[current_col], errors="coerce").mean()
-            if abs(I_mean) < min_current_ma or len(grp) < min_points:
+            if abs(I_mean) < min_current_ma:
                 continue
             kind = "discharge" if I_mean < 0 else "charge"
-            t = pd.to_numeric(grp[time_col], errors="coerce")
-            segments.append(dict(kind=kind, df=grp, start_time=t.iloc[0]))
+            _add_seg(grp, kind)
 
     segments.sort(key=lambda s: s["start_time"])
     return segments
@@ -109,12 +161,24 @@ def first_charge_discharge_pair(df, min_current_ma=1.0):
 def segment_capacity_mAh(seg_df, time_col, current_col, kind):
     """
     Return cumulative capacity array (mA·h).
-    First looks for pre-computed Q column; falls back to time-integration.
+    Checks several BioLogic column name variants before falling back to integration.
     """
-    q_col = "Q discharge/mA.h" if kind == "discharge" else "Q charge/mA.h"
-    if q_col in seg_df.columns:
-        q = pd.to_numeric(seg_df[q_col], errors="coerce").abs().values
-        return q
+    cols_lower = {c.lower().strip(): c for c in seg_df.columns}
+
+    # Possible pre-computed capacity column names (BioLogic variants)
+    if kind == "discharge":
+        candidates = ["q discharge/mA.h", "q discharge/ma.h", "dq/ma.h", "(q-qo)/ma.h"]
+    else:
+        candidates = ["q charge/mA.h", "q charge/ma.h", "dq/ma.h", "(q-qo)/ma.h"]
+
+    q_col = next((cols_lower[c] for c in candidates if c in cols_lower), None)
+
+    if q_col is not None:
+        q = pd.to_numeric(seg_df[q_col], errors="coerce").abs()
+        # dq/mA.h is per-step increments — cumsum to get total capacity
+        if "dq" in q_col.lower():
+            q = q.cumsum()
+        return q.values
 
     # fallback: trapezoidal integration of |I| dt
     t = pd.to_numeric(seg_df[time_col], errors="coerce").values
