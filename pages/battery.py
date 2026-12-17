@@ -18,7 +18,31 @@ BATTERY_GROUPS = {
         "Powerstream 300mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRPGghzzrQr23vE295LtwRCLz1ozj3yrdxVM3bKTjgSwbW-MYmsd82W3JTs9XWigMKrSz9DF7IFsE8h/pub?gid=838611397&single=true&output=csv",
         "Powerstream 300mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSMYZUD4EVdGIcXvzNzcI-6OKJ8RB40laGtZmxvKvFwQXMJQ_N2Vk3wX8aK728xtVOyPLU1y0NPc4RK/pub?gid=312038024&single=true&output=csv",
     },
+    "Powerstream 410mg": {
+        "Powerstream 410mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSD_ly1_mhTCpv8AcNZ3pqNDoRGe61kU_WpeslhY5B40wEw6JOQ6OOZO_sLg0qkScWXvX6rysQrXM55/pub?gid=1236337300&single=true&output=csv",
+        "Powerstream 410mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTQigyE-q0f3A7IFgjBO9HADo6ZjwC6AyBX5oRhlBHCs2DMFsQ6wDyz4L-skDp2d6DDCzUHKajW8xST/pub?gid=522289022&single=true&output=csv",
+        "Powerstream 410mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRrnymbWMOxm6x0s-IbwhZwaAZVAnFJTdV6Sa9yWzF6XpuN3LMzfVKNu2KnZQMHOrxnnXSZtI0PnRik/pub?gid=355477280&single=true&output=csv",
+    },
 }
+
+# ── Per-battery color palettes (solid for discharge, dashed for charge) ───────
+# Each battery gets its own color family so traces stay distinguishable when overlaid.
+BATTERY_PALETTES = {
+    "Powerstream 300mg": ["#1f77b4", "#4aa3df", "#7ec8e3"],   # blues
+    "Powerstream 410mg": ["#ff7f0e", "#ffaa44", "#ffd080"],   # oranges
+    # future batteries: add more palettes here
+}
+FALLBACK_PALETTES = [
+    ["#2ca02c", "#5cd65c", "#99e699"],   # greens
+    ["#d62728", "#ef5350", "#ff867c"],   # reds
+    ["#9467bd", "#b39ddb", "#d1c4e9"],   # purples
+]
+
+def battery_palette(battery_name: str, idx: int) -> list:
+    """Return the 3-shade color list for a battery, by name or fallback index."""
+    if battery_name in BATTERY_PALETTES:
+        return BATTERY_PALETTES[battery_name]
+    return FALLBACK_PALETTES[idx % len(FALLBACK_PALETTES)]
 
 # ── OPT 1: Downsample — keep at most MAX_PLOT_ROWS rows per segment ───────────
 MAX_PLOT_ROWS = 1000
@@ -233,104 +257,138 @@ def load_battery_group(group_name: str) -> list:
 
 # ── Chart builders ────────────────────────────────────────────────────────────
 
-COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]
+def _battery_order(records: list) -> list:
+    """Return (battery_name, palette, [records]) groups in stable order."""
+    seen = {}
+    for r in records:
+        seen.setdefault(r["battery"], []).append(r)
+    groups = []
+    for bi, (bname, recs) in enumerate(seen.items()):
+        palette = battery_palette(bname, bi)
+        groups.append((bname, palette, sorted(recs, key=lambda x: x["discharge_mA"])))
+    return groups
 
 
 def fig_capacity(records: list) -> go.Figure:
+    """Voltage vs Capacity — discharge solid, charge dashed; each battery a color family."""
     fig = go.Figure()
-    for i, r in enumerate(records):
-        color       = COLORS[i % len(COLORS)]
-        I_dis       = r["discharge_mA"]
-        time_col    = r["time_col"]
-        volt_col    = r["volt_col"]
-        current_col = r["current_col"]
+    for bname, palette, recs in _battery_order(records):
+        for ci, r in enumerate(recs):
+            color       = palette[ci % len(palette)]
+            I_dis       = r["discharge_mA"]
+            time_col    = r["time_col"]
+            volt_col    = r["volt_col"]
+            current_col = r["current_col"]
 
-        dis   = r["df_discharge"]
-        Q_dis = segment_capacity_mAh(dis, time_col, current_col, kind="discharge")
-        V_dis = smooth_series(pd.to_numeric(dis[volt_col], errors="coerce"), window=25)
-        n = min(len(Q_dis), len(V_dis))
-        fig.add_trace(go.Scatter(x=Q_dis[:n], y=V_dis[:n], mode="lines",
-                                 name=f"Discharge @ {I_dis:.0f} mA",
-                                 line=dict(color=color, width=2)))
+            dis   = r["df_discharge"]
+            Q_dis = segment_capacity_mAh(dis, time_col, current_col, kind="discharge")
+            V_dis = smooth_series(pd.to_numeric(dis[volt_col], errors="coerce"), window=25)
+            n = min(len(Q_dis), len(V_dis))
+            fig.add_trace(go.Scatter(
+                x=Q_dis[:n], y=V_dis[:n], mode="lines",
+                name=f"{bname} · {I_dis:.0f} mA dis",
+                legendgroup=bname,
+                line=dict(color=color, width=2)
+            ))
 
-        chg   = r["df_charge"]
-        Q_chg = segment_capacity_mAh(chg, time_col, current_col, kind="charge")
-        V_chg = smooth_series(pd.to_numeric(chg[volt_col], errors="coerce"), window=25)
-        n2 = min(len(Q_chg), len(V_chg))
-        fig.add_trace(go.Scatter(x=Q_chg[:n2], y=V_chg[:n2], mode="lines",
-                                 name=f"Charge (cut @ {Q_chg.max():.2f} mAh)",
-                                 line=dict(color=color, width=2, dash="dash")))
+            chg   = r["df_charge"]
+            Q_chg = segment_capacity_mAh(chg, time_col, current_col, kind="charge")
+            V_chg = smooth_series(pd.to_numeric(chg[volt_col], errors="coerce"), window=25)
+            n2 = min(len(Q_chg), len(V_chg))
+            fig.add_trace(go.Scatter(
+                x=Q_chg[:n2], y=V_chg[:n2], mode="lines",
+                name=f"{bname} · {I_dis:.0f} mA chg",
+                legendgroup=bname,
+                line=dict(color=color, width=2, dash="dash")
+            ))
 
     fig.update_layout(template="plotly_dark",
                       xaxis_title="Capacity (mAh)", yaxis_title="Voltage (V)",
-                      legend=dict(font=dict(size=9), x=0.65, y=0.5),
+                      legend=dict(font=dict(size=9), groupclick="toggleitem"),
                       margin=dict(l=50, r=20, t=30, b=50))
     return fig
 
 
 def fig_voltage_time(records: list) -> go.Figure:
+    """Voltage vs Time — discharge only, time zeroed."""
     fig = go.Figure()
-    for i, r in enumerate(records):
-        color    = COLORS[i % len(COLORS)]
-        I_dis    = r["discharge_mA"]
-        time_col = r["time_col"]
-        volt_col = r["volt_col"]
+    for bname, palette, recs in _battery_order(records):
+        for ci, r in enumerate(recs):
+            color    = palette[ci % len(palette)]
+            I_dis    = r["discharge_mA"]
+            time_col = r["time_col"]
+            volt_col = r["volt_col"]
 
-        dis = r["df_discharge"].copy().reset_index(drop=True)
-        t   = pd.to_numeric(dis[time_col], errors="coerce")
-        t   = t - t.iloc[0]
-        v   = smooth_series(dis[volt_col], window=25, passes=1)
-        fig.add_trace(go.Scatter(x=t.values, y=v, mode="lines",
-                                 name=f"Discharge @ {I_dis:.0f} mA",
-                                 line=dict(color=color, width=2)))
+            dis = r["df_discharge"].copy().reset_index(drop=True)
+            t   = pd.to_numeric(dis[time_col], errors="coerce")
+            t   = t - t.iloc[0]
+            v   = smooth_series(dis[volt_col], window=25, passes=1)
+            fig.add_trace(go.Scatter(
+                x=t.values, y=v, mode="lines",
+                name=f"{bname} · {I_dis:.0f} mA",
+                legendgroup=bname,
+                line=dict(color=color, width=2)
+            ))
 
     fig.update_layout(template="plotly_dark",
                       xaxis_title="Time (s)", yaxis_title="Voltage (V)",
-                      legend=dict(font=dict(size=9), x=0.65, y=0.9),
+                      legend=dict(font=dict(size=9), groupclick="toggleitem"),
                       margin=dict(l=50, r=20, t=30, b=50))
     return fig
 
 
 def fig_energy_power(records: list) -> go.Figure:
-    powers_mW = np.array([r["power_mW"]   for r in records])
-    energies  = np.array([r["energy_mWh"] for r in records])
-    labels_mA = [f'{r["discharge_mA"]:.0f} mA' for r in records]
-
+    """Energy vs Power — scatter per battery with individual linear fits."""
     fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=powers_mW, y=energies, mode="markers+text",
-        text=[f'({p:.0f} mW, {e:.1f} mWh)<br>{lbl}'
-              for p, e, lbl in zip(powers_mW, energies, labels_mA)],
-        textposition="top right", textfont=dict(size=9),
-        marker=dict(color="darkorange", size=10), name="Measured data"
-    ))
+    for bname, palette, recs in _battery_order(records):
+        powers_mW = np.array([r["power_mW"]   for r in recs])
+        energies  = np.array([r["energy_mWh"] for r in recs])
+        marker_color = palette[0]
 
-    if len(powers_mW) >= 2:
-        coeffs = np.polyfit(powers_mW, energies, 1)
-        m, b   = coeffs
-        P_fit  = np.linspace(0, max(powers_mW) * 1.3, 300)
-        E_fit  = np.polyval(coeffs, P_fit)
-        R2     = 1 - np.sum((energies - np.polyval(coeffs, powers_mW)) ** 2) / \
-                     np.sum((energies - energies.mean()) ** 2)
-        eq_str = f"E = {m:.3f}·P + {b:.1f},  R²={R2:.2f}"
-        fig.add_trace(go.Scatter(x=P_fit, y=E_fit, mode="lines",
-                                 name=eq_str, line=dict(color="steelblue", width=2)))
+        fig.add_trace(go.Scatter(
+            x=powers_mW, y=energies, mode="markers+text",
+            text=[f'({p:.0f} mW, {e:.1f} mWh)<br>{r["discharge_mA"]:.0f} mA'
+                  for p, e, r in zip(powers_mW, energies, recs)],
+            textposition="top right", textfont=dict(size=9),
+            marker=dict(color=marker_color, size=10),
+            name=f"{bname} data",
+            legendgroup=bname,
+        ))
+
+        if len(powers_mW) >= 2:
+            coeffs = np.polyfit(powers_mW, energies, 1)
+            m, b   = coeffs
+            P_fit  = np.linspace(0, max(powers_mW) * 1.3, 300)
+            E_fit  = np.polyval(coeffs, P_fit)
+            R2     = 1 - np.sum((energies - np.polyval(coeffs, powers_mW)) ** 2) / \
+                         np.sum((energies - energies.mean()) ** 2)
+            eq_str = f"{bname}: E={m:.3f}·P+{b:.1f} R²={R2:.2f}"
+            fig.add_trace(go.Scatter(
+                x=P_fit, y=E_fit, mode="lines",
+                name=eq_str, legendgroup=bname,
+                line=dict(color=marker_color, width=2, dash="dot")
+            ))
 
     fig.update_layout(template="plotly_dark",
                       xaxis=dict(title="Discharge Power (mW)", rangemode="tozero"),
                       yaxis=dict(title="Total Energy (mWh)",   rangemode="tozero"),
-                      legend=dict(font=dict(size=10)),
+                      legend=dict(font=dict(size=9), groupclick="toggleitem"),
                       margin=dict(l=50, r=20, t=30, b=50))
     return fig
 
 
 def tbl_summary(records: list) -> list:
-    return [{
-        "Discharge Rate":  f'{r["discharge_mA"]:.0f} mA',
-        "Energy (mWh)":    f'{r["energy_mWh"]:.3f}',
-        "Avg Power (mW)":  f'{r["power_mW"]:.2f}',
-        "Max Voltage (V)": f'{r["max_voltage"]:.4f}',
-    } for r in records]
+    rows = []
+    for _, _, recs in _battery_order(records):
+        for r in recs:
+            rows.append({
+                "Battery":         r["battery"],
+                "Discharge Rate":  f'{r["discharge_mA"]:.0f} mA',
+                "Energy (mWh)":    f'{r["energy_mWh"]:.3f}',
+                "Avg Power (mW)":  f'{r["power_mW"]:.2f}',
+                "Max Voltage (V)": f'{r["max_voltage"]:.4f}',
+            })
+    return rows
 
 
 # ── Layout ────────────────────────────────────────────────────────────────────
@@ -343,22 +401,23 @@ layout = html.Div([
 
     dbc.Row([
         dbc.Col([
-            html.Label("Select Battery:", className="fw-bold"),
+            html.Label("Select Batteries (select multiple to overlay):", className="fw-bold"),
             dcc.Dropdown(
                 id="batt-group-dropdown",
                 options=[{"label": k, "value": k} for k in BATTERY_GROUPS],
-                value=list(BATTERY_GROUPS.keys())[0],
-                clearable=False,
+                value=[list(BATTERY_GROUPS.keys())[0]],
+                multi=True,          # ← multi-select enabled
+                placeholder="Select one or more batteries...",
                 style={"color": "#000"}
             ),
-        ], width=4),
+        ], width=5),
         dbc.Col([
             dbc.Button("Load / Refresh Data", id="batt-load-btn",
                        color="primary", className="mt-4"),
         ], width=3),
         dbc.Col([
             html.Div(id="batt-status", className="mt-4 text-muted small"),
-        ], width=5),
+        ], width=4),
     ], className="mb-4"),
 
     dbc.Tabs([
@@ -387,25 +446,42 @@ layout = html.Div([
     State("batt-group-dropdown", "value"),
     prevent_initial_call=True,
 )
-def load_data(n_clicks, group_name):
-    if not group_name:
+def load_data(n_clicks, group_names):
+    # group_names is a list (multi=True) or None
+    if not group_names:
         return {}, "No battery selected."
+
+    # Normalise to list in case a single string slips through
+    if isinstance(group_names, str):
+        group_names = [group_names]
+
+    all_records = []
+    statuses    = []
+    for gname in group_names:
+        try:
+            recs = load_battery_group(gname)
+            if recs:
+                all_records.extend(recs)
+                statuses.append(f"✅ {gname}: {len(recs)} rates")
+            else:
+                statuses.append(f"⚠️ {gname}: no data")
+        except Exception as e:
+            statuses.append(f"❌ {gname}: {e}")
+
+    if not all_records:
+        return {}, " | ".join(statuses)
+
     try:
-        records = load_battery_group(group_name)
-        if not records:
-            return {}, "⚠️ No data loaded — check URL access and column names."
-
-        # OPT 4: Build all figures once here; store as JSON strings
+        # OPT 4: Build all figures once; store as JSON strings
         store = {
-            "fig_cap": pio.to_json(fig_capacity(records)),
-            "fig_vt":  pio.to_json(fig_voltage_time(records)),
-            "fig_ep":  pio.to_json(fig_energy_power(records)),
-            "tbl":     tbl_summary(records),
+            "fig_cap": pio.to_json(fig_capacity(all_records)),
+            "fig_vt":  pio.to_json(fig_voltage_time(all_records)),
+            "fig_ep":  pio.to_json(fig_energy_power(all_records)),
+            "tbl":     tbl_summary(all_records),
         }
-        return store, f"✅ Loaded {len(records)} discharge rates for {group_name}."
-
+        return store, " | ".join(statuses)
     except Exception as e:
-        return {}, f"❌ Error: {e}"
+        return {}, f"❌ Chart build error: {e}"
 
 
 @callback(
@@ -436,5 +512,12 @@ def render_tab(active_tab, store):
             style_data={"backgroundColor": "#1a252f", "color": "white"},
             style_cell={"textAlign": "center", "padding": "8px"},
             style_table={"overflowX": "auto"},
+            # Stripe rows by battery group for readability
+            style_data_conditional=[
+                {"if": {"filter_query": '{Battery} = "Powerstream 300mg"'},
+                 "backgroundColor": "#1a2a3f"},
+                {"if": {"filter_query": '{Battery} = "Powerstream 410mg"'},
+                 "backgroundColor": "#2a1f10"},
+            ],
         )
     return html.Div("Unknown tab.")
