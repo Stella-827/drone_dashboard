@@ -23,19 +23,41 @@ BATTERY_GROUPS = {
         "Powerstream 410mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTQigyE-q0f3A7IFgjBO9HADo6ZjwC6AyBX5oRhlBHCs2DMFsQ6wDyz4L-skDp2d6DDCzUHKajW8xST/pub?gid=522289022&single=true&output=csv",
         "Powerstream 410mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRrnymbWMOxm6x0s-IbwhZwaAZVAnFJTdV6Sa9yWzF6XpuN3LMzfVKNu2KnZQMHOrxnnXSZtI0PnRik/pub?gid=355477280&single=true&output=csv",
     },
+    "Nichicon 575mg": {
+        "Nichicon 575mg 360mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTZeejRZJsqEwCno2C5ssRzWFunpag-SMMkLCu1cdEgmTnzkB_GIpq0yIOoG3mSsGCmz5ToXDhwpb5t/pub?gid=2124325428&single=true&output=csv",
+        "Nichicon 575mg 400mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTzRYkKxFcDRYlFMmVDkicXqZSBsKhwI-wdcTaWZ0P3bpHPjlDDDTnvQpCJgUZbRZeFFZ9qC7j7f_80/pub?gid=937655083&single=true&output=csv",
+    },
+    "Nichicon 140mg": {
+        "Nichicon 140mg 120mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRcIW1YioRA0J8otkPUs6G5IdKX7aeZmbPEXQc4M2AMZ3KENCJfNeiPnaeuozVN4zcFWvraCo3PYhFQ/pub?gid=1748917932&single=true&output=csv",
+        "Nichicon 140mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTOLhAEfkZFGbxiMg94TtYh5i0eNhUtvBJ44QyBmvfrZUDuQ4jOxMUGE7IQRcJgqJ7f8gewWUtRF9T2/pub?gid=1504122651&single=true&output=csv",
+        "Nichicon 140mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2QBvCUQqG-52n6gS9wGHh8JPgTkRxkwsp0p_hlpKDvfk-t5EZoa_jgzskyrxr3m3JSM63ymXHDY6B/pub?gid=833786190&single=true&output=csv",
+    },
+    "Noname 600mg": {
+        "Noname 600mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRaA6xO0ZkQRRXS8V3s3581oE-1l1KtkF431jn1ovA1Q-IvutVXHKPNHB76WJAoSYZN4swFIVU-tenC/pub?gid=100133407&single=true&output=csv",
+        "Noname 600mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRsUCtr5VgqjNJk9WQeU-n4iurQgJkEb5EdBpvHjtotIikINxe1iv4Tc097dZ6g95h8XYjrbWv3SIVT/pub?gid=2117138865&single=true&output=csv",
+        "Noname 600mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT-8aMI5RGhdupKURR8xFpRnW5J1XXqVdjfTbAKa21D2rmSBt64Tg1lwDpI50eGDU69ETwCB6r5-s76/pub?gid=2003194087&single=true&output=csv",
+    },
+    "15x10mm 10mAh 1400mg": {
+        "15x10mm-10mAH 1400mg 250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQQgKyT5_gIJWy92QXPSG8QrF88yMxR3PnzLDKScbkVZXVYRBVh8vBlllef952gUjamXvGt_5zhQFYB/pub?gid=1925251290&single=true&output=csv",
+        "15x10mm-10mAH 1400mg 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR753LAoy9WPu4wt5sGvfUKwERddXO7hYWCC3Jbrx08f8bcV7iIyEFV__E2fZaSBhdarD3UoFO7uqNs/pub?gid=1650361623&single=true&output=csv",
+        "15x10mm-10mAH 1400mg 350mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQjw_SIK3MV7-m_5-e156v3YMpbydj_M8s7LllQZHnRhMCUvXM_AtU1_cDewCyHjzK7eAzZ3Gb2n4WR/pub?gid=50237113&single=true&output=csv",
+    },
 }
 
 # ── Per-battery color palettes (solid for discharge, dashed for charge) ───────
 # Each battery gets its own color family so traces stay distinguishable when overlaid.
 BATTERY_PALETTES = {
-    "Powerstream 300mg": ["#1f77b4", "#4aa3df", "#7ec8e3"],   # blues
-    "Powerstream 410mg": ["#ff7f0e", "#ffaa44", "#ffd080"],   # oranges
-    # future batteries: add more palettes here
+    "Powerstream 300mg":    ["#1f77b4", "#4aa3df", "#7ec8e3"],   # blues
+    "Powerstream 410mg":    ["#ff7f0e", "#ffaa44", "#ffd080"],   # oranges
+    "Nichicon 575mg":       ["#2ca02c", "#5cd65c", "#99e699"],   # greens
+    "Nichicon 140mg":       ["#17becf", "#63d8e8", "#aaeef7"],   # teals
+    "Noname 600mg":         ["#9467bd", "#b39ddb", "#d1c4e9"],   # purples
+    "15x10mm 10mAh 1400mg": ["#d62728", "#ef5350", "#ff867c"],   # reds
 }
 FALLBACK_PALETTES = [
-    ["#2ca02c", "#5cd65c", "#99e699"],   # greens
-    ["#d62728", "#ef5350", "#ff867c"],   # reds
-    ["#9467bd", "#b39ddb", "#d1c4e9"],   # purples
+    ["#e377c2", "#f0a0d8", "#f9d0ec"],   # pinks
+    ["#8c564b", "#b5856b", "#d4a98a"],   # browns
+    ["#bcbd22", "#dbdc65", "#eeeea0"],   # yellows
 ]
 
 def battery_palette(battery_name: str, idx: int) -> list:
