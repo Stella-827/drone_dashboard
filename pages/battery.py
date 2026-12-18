@@ -42,22 +42,48 @@ BATTERY_GROUPS = {
         "15x10mm-10mAH 1400mg 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR753LAoy9WPu4wt5sGvfUKwERddXO7hYWCC3Jbrx08f8bcV7iIyEFV__E2fZaSBhdarD3UoFO7uqNs/pub?gid=1650361623&single=true&output=csv",
         "15x10mm-10mAH 1400mg 350mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQjw_SIK3MV7-m_5-e156v3YMpbydj_M8s7LllQZHnRhMCUvXM_AtU1_cDewCyHjzK7eAzZ3Gb2n4WR/pub?gid=50237113&single=true&output=csv",
     },
+    "Polybattery 1300mg": {
+        "Polybattery 1300mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ0_WcxDWZT_yOs3JprL7YB0due7tZv7gWTdP5OXEQd6Q_8tIZmKuOTo6UyqUpOwRVe7_9hIRyuLR4-/pub?gid=1758134255&single=true&output=csv",
+        "Polybattery 1300mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR753LAoy9WPu4wt5sGvfUKwERddXO7hYWCC3Jbrx08f8bcV7iIyEFV__E2fZaSBhdarD3UoFO7uqNs/pub?gid=1650361623&single=true&output=csv",
+        "Polybattery 1300mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQjw_SIK3MV7-m_5-e156v3YMpbydj_M8s7LllQZHnRhMCUvXM_AtU1_cDewCyHjzK7eAzZ3Gb2n4WR/pub?gid=50237113&single=true&output=csv",
+    },
+    "Yellow 712mg": {
+        "Yellow 712mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQUBUUcpZBqgYimKapQz4lJ3iYY8otUvvEu5OuYaFGNbXRUJ_jn9M9YhsZzf7YqwxnvPS0CGR2rfJvX/pub?gid=567502439&single=true&output=csv",
+        "Yellow 712mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTZoYosjExWv1_q4HFXiZRQz-EoDnRZS9HYW--Mu8aYsguEUPMGs3pG2gu4MHVbro-hlnkqwwIV6icE/pub?gid=1084712300&single=true&output=csv",
+        "Yellow 712mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRd3Ml0IEg0U4h1muOrpvLaQIzBMBakf4PCRVVjOT8CN1-9yY3jY9l-uTSPN1FPu0U_R50bSkOfH9eF/pub?gid=1429413707&single=true&output=csv",
+        "Yellow 712mg 250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTD1ccZL9-qLJrJx-34GEAxMEcZgOU7OsB1LZNbWmWIx51RX82myXpqh-up8UB5uPZkZHMaw3SRGWTd/pub?gid=1480634715&single=true&output=csv",
+        "Yellow 712mg 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTjzQYnX60XNqDqlpB5Li0kMgglKP3vx28NBx4TUOkpwu4LbJuZDUUtXaO7W7k7DQ8SmUylxWO8rmk-/pub?gid=751113903&single=true&output=csv",
+    },
+    "PowerStream 1300mg": {
+        "PowerStream-1300mg 250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSD_ly1_mhTCpv8AcNZ3pqNDoRGe61kU_WpeslhY5B40wEw6JOQ6OOZO_sLg0qkScWXvX6rysQrXM55/pub?gid=1236337300&single=true&output=csv",
+        "PowerStream-1300mg 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTQigyE-q0f3A7IFgjBO9HADo6ZjwC6AyBX5oRhlBHCs2DMFsQ6wDyz4L-skDp2d6DDCzUHKajW8xST/pub?gid=522289022&single=true&output=csv",
+        "PowerStream-1300mg 350mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRrnymbWMOxm6x0s-IbwhZwaAZVAnFJTdV6Sa9yWzF6XpuN3LMzfVKNu2KnZQMHOrxnnXSZtI0PnRik/pub?gid=355477280&single=true&output=csv",
+    },
+    "PowerStream 15x10mm 1100mg": {
+        "PowerStream-15x10mm-1100mg 100mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQMdkb0gTDt8Vlfgz0JQ9F-sCTXBcmcYPbClSKvic5jTd1HnfS98TTeFqoIRrtXdTzc8VNFOgETJIR3/pub?gid=736049629&single=true&output=csv",
+        "PowerStream-15x10mm-1100mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSoX638xAOUAUSUPC7t3iGx_iFcWouqUHUkp8airELlWW_T_6MRPddKW_mP1XhwICZOxltHZZI8Ky_G/pub?gid=1952703455&single=true&output=csv",
+        "PowerStream-15x10mm-1100mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR3YDQfVCPZKSJ8OZ3qleDJpqGQh-suv3JSQw-EsFfDDnM4M0CeEEYEDaAxOHfMUjHADOkZndIxMWmx/pub?gid=1262850056&single=true&output=csv",
+    },
 }
 
 # ── Per-battery color palettes (solid for discharge, dashed for charge) ───────
 # Each battery gets its own color family so traces stay distinguishable when overlaid.
 BATTERY_PALETTES = {
-    "Powerstream 300mg":    ["#1f77b4", "#4aa3df", "#7ec8e3"],   # blues
-    "Powerstream 410mg":    ["#ff7f0e", "#ffaa44", "#ffd080"],   # oranges
-    "Nichicon 575mg":       ["#2ca02c", "#5cd65c", "#99e699"],   # greens
-    "Nichicon 140mg":       ["#17becf", "#63d8e8", "#aaeef7"],   # teals
-    "Noname 600mg":         ["#9467bd", "#b39ddb", "#d1c4e9"],   # purples
-    "15x10mm 10mAh 1400mg": ["#d62728", "#ef5350", "#ff867c"],   # reds
+    "Powerstream 300mg":          ["#1f77b4", "#4aa3df", "#7ec8e3"],   # blues
+    "Powerstream 410mg":          ["#ff7f0e", "#ffaa44", "#ffd080"],   # oranges
+    "Nichicon 575mg":             ["#2ca02c", "#5cd65c", "#99e699"],   # greens
+    "Nichicon 140mg":             ["#17becf", "#63d8e8", "#aaeef7"],   # teals
+    "Noname 600mg":               ["#9467bd", "#b39ddb", "#d1c4e9"],   # purples
+    "15x10mm 10mAh 1400mg":       ["#d62728", "#ef5350", "#ff867c"],   # reds
+    "Polybattery 1300mg":         ["#e377c2", "#f0a0d8", "#f9d0ec"],   # pinks
+    "Yellow 712mg":               ["#bcbd22", "#dbdc65", "#eeeea0"],   # yellows
+    "PowerStream 1300mg":         ["#8c564b", "#b5856b", "#d4a98a"],   # browns
+    "PowerStream 15x10mm 1100mg": ["#7f7f7f", "#aaaaaa", "#cccccc"],   # greys
 }
 FALLBACK_PALETTES = [
-    ["#e377c2", "#f0a0d8", "#f9d0ec"],   # pinks
-    ["#8c564b", "#b5856b", "#d4a98a"],   # browns
-    ["#bcbd22", "#dbdc65", "#eeeea0"],   # yellows
+    ["#f0027f", "#f771b1", "#fbb8d4"],   # hot pinks
+    ["#386cb0", "#74a9d8", "#b2d4ee"],   # steel blues
+    ["#bf5b17", "#e08040", "#f0b080"],   # burnt oranges
 ]
 
 def battery_palette(battery_name: str, idx: int) -> list:
