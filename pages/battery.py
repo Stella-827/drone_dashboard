@@ -599,13 +599,36 @@ layout = html.Div([
     # Clientside callback — moves glider + updates store (no round-trip)
     dcc.Store(id="_pill-dummy"),
 
-    # OPT 5: Loading spinner wraps the content area
-    dcc.Loading(
-        id="batt-loading",
-        type="circle",
-        color="#00bfff",
-        children=html.Div(id="batt-tab-content"),
-    ),
+    # ── Skeleton + content area ───────────────────────────────────────────────
+    html.Div([
+        # Skeleton — visible while loading, hidden once content arrives
+        html.Div([
+            # Mimics a chart: y-axis bar + plot area + x-axis bar
+            html.Div(className="skel-chart-wrap", children=[
+                html.Div(className="skel-yaxis"),          # left axis stub
+                html.Div(className="skel-plot-area", children=[
+                    # Fake horizontal grid lines
+                    html.Div(className="skel-line"),
+                    html.Div(className="skel-line skel-line--mid"),
+                    html.Div(className="skel-line"),
+                    html.Div(className="skel-line skel-line--mid"),
+                    html.Div(className="skel-line"),
+                    # Fake curve blob
+                    html.Div(className="skel-curve"),
+                ]),
+            ]),
+            html.Div(className="skel-xaxis"),              # bottom axis stub
+            # Legend stubs
+            html.Div(className="skel-legend", children=[
+                html.Div(className="skel-legend-item"),
+                html.Div(className="skel-legend-item skel-legend-item--wide"),
+                html.Div(className="skel-legend-item"),
+            ]),
+        ], id="batt-skeleton", className="batt-skeleton"),
+
+        # Actual chart content
+        html.Div(id="batt-tab-content"),
+    ]),
 ], className="p-3")
 
 
@@ -672,6 +695,37 @@ dash.clientside_callback(
     Output("_pill-dummy", "data"),
     Input("batt-active-tab", "data"),
     prevent_initial_call=False,
+)
+
+
+# Clientside callback: show skeleton when load button clicked or tab switches,
+# hide skeleton once batt-tab-content has real children
+dash.clientside_callback(
+    """
+    function(loadClicks, activeTab, tabContent) {
+        const skel    = document.getElementById("batt-skeleton");
+        const content = document.getElementById("batt-tab-content");
+        if (!skel || !content) return window.dash_clientside.no_update;
+
+        // If content area is empty or just a loading placeholder, show skeleton
+        const hasContent = content.children.length > 0 &&
+                           !content.querySelector("._dash-loading");
+        if (hasContent) {
+            skel.style.display    = "none";
+            content.style.display = "";
+        } else {
+            skel.style.display    = "";
+            content.style.display = "none";
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("_pill-dummy", "data"),
+    Input("batt-load-btn",    "n_clicks"),
+    Input("batt-active-tab",  "data"),
+    Input("batt-tab-content", "children"),
+    prevent_initial_call=False,
+    allow_duplicate=True,
 )
 
 
