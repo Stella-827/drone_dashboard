@@ -691,8 +691,11 @@ def load_data(n_clicks, group_names, custom_store):
     if isinstance(group_names, str):
         group_names = [group_names]
 
-    custom_store = custom_store or {}
+    custom_store  = custom_store or {}
     EMBEDDED_KEYS = set(BATTERY_GROUPS.keys())
+
+    # Debug: show what keys are actually in custom_store
+    custom_keys_debug = list(custom_store.keys())
 
     all_records = []
     statuses    = []
@@ -710,12 +713,18 @@ def load_data(n_clicks, group_names, custom_store):
             except Exception as e:
                 statuses.append(f"❌ {gname}: {e}")
         else:
-            # Custom battery — reconstruct records from stored summary data
-            if gname in custom_store:
-                for entry in custom_store[gname]:
+            # Custom battery — look up by exact name first, then stripped
+            matched_key = None
+            for k in custom_store:
+                if k == gname or k.strip() == gname.strip():
+                    matched_key = k
+                    break
+
+            if matched_key:
+                for entry in custom_store[matched_key]:
                     try:
                         rec = synthetic_record(
-                            name         = gname,
+                            name         = matched_key,
                             discharge_mA = entry["discharge_mA"],
                             capacity_mAh = entry["capacity_mAh"],
                             energy_mWh   = entry["energy_mWh"],
@@ -725,10 +734,10 @@ def load_data(n_clicks, group_names, custom_store):
                         )
                         all_records.append(rec)
                     except Exception as e:
-                        statuses.append(f"❌ {gname} entry: {e}")
-                statuses.append(f"✅ {gname} (custom): {len(custom_store[gname])} rates")
+                        statuses.append(f"❌ {matched_key} entry: {e}")
+                statuses.append(f"✅ {matched_key} (custom): {len(custom_store[matched_key])} rates")
             else:
-                statuses.append(f"⚠️ {gname}: not found")
+                statuses.append(f"⚠️ '{gname}' not found — custom keys: {custom_keys_debug}")
 
     if not all_records:
         return {}, " | ".join(statuses)
