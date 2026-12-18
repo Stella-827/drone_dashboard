@@ -420,12 +420,27 @@ layout = html.Div([
         ], width=4),
     ], className="mb-4"),
 
-    dbc.Tabs([
-        dbc.Tab(label="Capacity Curves",  tab_id="cap"),
-        dbc.Tab(label="Voltage vs Time",  tab_id="vt"),
-        dbc.Tab(label="Energy vs Power",  tab_id="ep"),
-        dbc.Tab(label="Summary Table",    tab_id="tbl"),
-    ], id="batt-tabs", active_tab="cap", className="mb-3"),
+    # ── Pill glider tab bar ───────────────────────────────────────────────────
+    html.Div([
+        # Hidden store tracks active tab for callbacks
+        dcc.Store(id="batt-active-tab", data="cap"),
+
+        # Styles live in assets/pill_glider.css — auto-served by Dash
+        html.Div([
+            html.Div(id="pill-glider", className="pill-glider"),
+            html.Button("Capacity Curves", id="pill-cap", className="pill-btn active",
+                        **{"data-tab": "cap"}),
+            html.Button("Voltage vs Time", id="pill-vt",  className="pill-btn",
+                        **{"data-tab": "vt"}),
+            html.Button("Energy vs Power", id="pill-ep",  className="pill-btn",
+                        **{"data-tab": "ep"}),
+            html.Button("Summary Table",   id="pill-tbl", className="pill-btn",
+                        **{"data-tab": "tbl"}),
+        ], id="pill-track", className="pill-track"),
+    ]),
+
+    # Clientside callback — moves glider + updates store (no round-trip)
+    dcc.Store(id="_pill-dummy"),
 
     # OPT 5: Loading spinner wraps the content area
     dcc.Loading(
@@ -438,6 +453,70 @@ layout = html.Div([
 
 
 # ── Callbacks ─────────────────────────────────────────────────────────────────
+
+# Clientside callback: sync .active class + move glider when active tab store changes
+dash.clientside_callback(
+    """
+    function(activeTab) {
+        const map    = {cap:"pill-cap", vt:"pill-vt", ep:"pill-ep", tbl:"pill-tbl"};
+        const track  = document.getElementById("pill-track");
+        const glider = document.getElementById("pill-glider");
+        if (!track || !glider) return window.dash_clientside.no_update;
+
+        const targetId = map[activeTab] || "pill-cap";
+        const btns = track.querySelectorAll(".pill-btn");
+        let targetBtn = null;
+
+        btns.forEach(btn => {
+            if (btn.id === targetId) { btn.classList.add("active");    targetBtn = btn; }
+            else                     { btn.classList.remove("active"); }
+        });
+
+        if (targetBtn) {
+            const trackRect = track.getBoundingClientRect();
+            const btnRect   = targetBtn.getBoundingClientRect();
+            const newLeft   = btnRect.left  - trackRect.left;
+            const newWidth  = btnRect.width;
+
+            const curLeft  = parseFloat(glider.style.left)  || 0;
+            const curWidth = parseFloat(glider.style.width) || 0;
+
+            if (curWidth === 0) {
+                // Initial placement — no animation
+                glider.style.transition = "none";
+                glider.style.left  = newLeft  + "px";
+                glider.style.width = newWidth + "px";
+                // Re-enable transitions next frame
+                requestAnimationFrame(() => {
+                    glider.style.transition = "";
+                });
+            } else if (newLeft > curLeft) {
+                // Moving RIGHT — right edge leads: stretch width first, then snap left
+                glider.style.width = (newLeft - curLeft + newWidth) + "px";
+                setTimeout(() => {
+                    glider.style.left  = newLeft  + "px";
+                    glider.style.width = newWidth + "px";
+                }, 60);
+            } else if (newLeft < curLeft) {
+                // Moving LEFT — left edge leads: move left first, then shrink right
+                glider.style.left  = newLeft + "px";
+                glider.style.width = (curLeft - newLeft + curWidth) + "px";
+                setTimeout(() => {
+                    glider.style.width = newWidth + "px";
+                }, 60);
+            } else {
+                glider.style.left  = newLeft  + "px";
+                glider.style.width = newWidth + "px";
+            }
+        }
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("_pill-dummy", "data"),
+    Input("batt-active-tab", "data"),
+    prevent_initial_call=False,
+)
+
 
 @callback(
     Output("batt-figs-store", "data"),
@@ -485,8 +564,21 @@ def load_data(n_clicks, group_names):
 
 
 @callback(
+    Output("batt-active-tab", "data"),
+    Input("pill-cap",  "n_clicks"),
+    Input("pill-vt",   "n_clicks"),
+    Input("pill-ep",   "n_clicks"),
+    Input("pill-tbl",  "n_clicks"),
+    prevent_initial_call=True,
+)
+def update_active_tab(c1, c2, c3, c4):
+    from dash import ctx
+    return ctx.triggered_id.replace("pill-", "") if ctx.triggered_id else "cap"
+
+
+@callback(
     Output("batt-tab-content", "children"),
-    Input("batt-tabs", "active_tab"),
+    Input("batt-active-tab", "data"),
     Input("batt-figs-store", "data"),
     prevent_initial_call=True,
 )
