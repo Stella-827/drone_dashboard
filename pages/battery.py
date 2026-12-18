@@ -625,7 +625,7 @@ layout = html.Div([
                 html.Div(className="skel-legend-item skel-legend-item--wide"),
                 html.Div(className="skel-legend-item"),
             ]),
-        ], id="batt-skeleton", className="batt-skeleton"),
+        ], id="batt-skeleton", className="batt-skeleton", style={"display": "none"}),
 
         # Actual chart content
         html.Div(id="batt-tab-content"),
@@ -725,7 +725,7 @@ dash.clientside_callback(
     Input("batt-load-btn",    "n_clicks"),
     Input("batt-active-tab",  "data"),
     Input("batt-tab-content", "children"),
-    prevent_initial_call=False,
+    prevent_initial_call=True,
 )
 
 
