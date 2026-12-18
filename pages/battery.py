@@ -699,33 +699,52 @@ dash.clientside_callback(
 )
 
 
-# Clientside callback: show skeleton when load button clicked or tab switches,
-# hide skeleton once batt-tab-content has real children
+# ── Skeleton: SHOW immediately when Load button or tab pill is clicked ────────
+# Fires instantly (clientside) before the server round-trip begins.
 dash.clientside_callback(
     """
-    function(loadClicks, activeTab, tabContent) {
+    function(loadClicks, activeTab) {
         const skel    = document.getElementById("batt-skeleton");
         const content = document.getElementById("batt-tab-content");
         if (!skel || !content) return window.dash_clientside.no_update;
 
-        // If content area is empty or just a loading placeholder, show skeleton
-        const hasContent = content.children.length > 0 &&
-                           !content.querySelector("._dash-loading");
-        if (hasContent) {
+        // Only show skeleton if we have already loaded data at least once
+        // (i.e. the fig store is not empty — check via content having prior children)
+        // We show it whenever the button is clicked OR a tab is switched
+        // but only after the first load (n_clicks > 0).
+        if (!loadClicks || loadClicks < 1) return window.dash_clientside.no_update;
+
+        skel.style.display    = "block";
+        content.style.display = "none";
+        return window.dash_clientside.no_update;
+    }
+    """,
+    Output("_skel-dummy", "data"),
+    Input("batt-load-btn",   "n_clicks"),
+    Input("batt-active-tab", "data"),
+    prevent_initial_call=True,
+)
+
+# ── Skeleton: HIDE as soon as real content lands in the tab area ──────────────
+dash.clientside_callback(
+    """
+    function(tabContent) {
+        const skel    = document.getElementById("batt-skeleton");
+        const content = document.getElementById("batt-tab-content");
+        if (!skel || !content) return window.dash_clientside.no_update;
+
+        // tabContent is truthy when the server has pushed real children
+        if (tabContent !== null && tabContent !== undefined) {
             skel.style.display    = "none";
             content.style.display = "";
-        } else {
-            skel.style.display    = "";
-            content.style.display = "none";
         }
         return window.dash_clientside.no_update;
     }
     """,
     Output("_skel-dummy", "data"),
-    Input("batt-load-btn",    "n_clicks"),
-    Input("batt-active-tab",  "data"),
     Input("batt-tab-content", "children"),
     prevent_initial_call=True,
+    allow_duplicate=True,
 )
 
 
