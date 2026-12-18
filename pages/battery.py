@@ -699,53 +699,38 @@ dash.clientside_callback(
 )
 
 
-# ── Skeleton: SHOW immediately when Load button or tab pill is clicked ────────
-# Fires instantly (clientside) before the server round-trip begins.
+# ── Skeleton: single callback handles show (on trigger) and hide (on content) ─
 dash.clientside_callback(
     """
-    function(loadClicks, activeTab) {
+    function(loadClicks, activeTab, tabContent) {
         const skel    = document.getElementById("batt-skeleton");
         const content = document.getElementById("batt-tab-content");
         if (!skel || !content) return window.dash_clientside.no_update;
 
-        // Only show skeleton if we have already loaded data at least once
-        // (i.e. the fig store is not empty — check via content having prior children)
-        // We show it whenever the button is clicked OR a tab is switched
-        // but only after the first load (n_clicks > 0).
-        if (!loadClicks || loadClicks < 1) return window.dash_clientside.no_update;
+        // Determine what fired using dash_clientside.callback_context
+        const triggered = window.dash_clientside.callback_context.triggered;
+        const triggerId  = triggered && triggered.length > 0
+                           ? triggered[0].prop_id : "";
 
-        skel.style.display    = "block";
-        content.style.display = "none";
-        return window.dash_clientside.no_update;
-    }
-    """,
-    Output("_skel-dummy", "data"),
-    Input("batt-load-btn",   "n_clicks"),
-    Input("batt-active-tab", "data"),
-    prevent_initial_call=True,
-    allow_duplicate=True,
-)
-
-# ── Skeleton: HIDE as soon as real content lands in the tab area ──────────────
-dash.clientside_callback(
-    """
-    function(tabContent) {
-        const skel    = document.getElementById("batt-skeleton");
-        const content = document.getElementById("batt-tab-content");
-        if (!skel || !content) return window.dash_clientside.no_update;
-
-        // tabContent is truthy when the server has pushed real children
-        if (tabContent !== null && tabContent !== undefined) {
+        if (triggerId === "batt-tab-content.children") {
+            // Content just arrived — hide skeleton, show chart
             skel.style.display    = "none";
             content.style.display = "";
+        } else {
+            // Load button or tab switch — show skeleton immediately
+            // but only after at least one load has been requested
+            if (!loadClicks || loadClicks < 1) return window.dash_clientside.no_update;
+            skel.style.display    = "block";
+            content.style.display = "none";
         }
         return window.dash_clientside.no_update;
     }
     """,
     Output("_skel-dummy", "data"),
+    Input("batt-load-btn",    "n_clicks"),
+    Input("batt-active-tab",  "data"),
     Input("batt-tab-content", "children"),
     prevent_initial_call=True,
-    allow_duplicate=True,
 )
 
 
