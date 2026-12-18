@@ -820,71 +820,70 @@ def toggle_add_panel(n, is_open):
     return new_open, caret
 
 
-# ── Upload custom battery to store ───────────────────────────────────────────
+# ── Single callback owns all writes to batt-custom-store ─────────────────────
+# Triggered by Upload button OR a delete ✕ button — never both at once.
 @callback(
-    Output("batt-custom-store",   "data",     allow_duplicate=True),
-    Output("batt-upload-status",  "children"),
-    Output("cust-name",           "value"),
-    Output("cust-rate",           "value"),
-    Output("cust-capacity",       "value"),
-    Output("cust-energy",         "value"),
-    Output("cust-voltage",        "value"),
-    Output("cust-duration",       "value"),
-    Output("cust-maxv",           "value"),
-    Input("batt-upload-btn",      "n_clicks"),
-    State("cust-name",            "value"),
-    State("cust-rate",            "value"),
-    State("cust-capacity",        "value"),
-    State("cust-energy",          "value"),
-    State("cust-voltage",         "value"),
-    State("cust-duration",        "value"),
-    State("cust-maxv",            "value"),
-    State("batt-custom-store",    "data"),
+    Output("batt-custom-store",  "data"),
+    Output("batt-upload-status", "children"),
+    Output("cust-name",          "value"),
+    Output("cust-rate",          "value"),
+    Output("cust-capacity",      "value"),
+    Output("cust-energy",        "value"),
+    Output("cust-voltage",       "value"),
+    Output("cust-duration",      "value"),
+    Output("cust-maxv",          "value"),
+    # Triggers
+    Input("batt-upload-btn",                        "n_clicks"),
+    Input({"type": "batt-delete-btn", "index": ALL}, "n_clicks"),
+    # Form values
+    State("cust-name",     "value"),
+    State("cust-rate",     "value"),
+    State("cust-capacity", "value"),
+    State("cust-energy",   "value"),
+    State("cust-voltage",  "value"),
+    State("cust-duration", "value"),
+    State("cust-maxv",     "value"),
+    State("batt-custom-store", "data"),
     prevent_initial_call=True,
 )
-def upload_custom_battery(_, name, rate, capacity, energy, voltage, duration, maxv, store):
+def modify_custom_store(upload_clicks, delete_clicks,
+                        name, rate, capacity, energy, voltage, duration, maxv,
+                        store):
     nd    = dash.no_update
     store = dict(store or {})
+    trig  = ctx.triggered_id
 
+    # ── DELETE path ───────────────────────────────────────────────────────────
+    if isinstance(trig, dict) and trig.get("type") == "batt-delete-btn":
+        store.pop(trig.get("index", ""), None)
+        return store, nd, nd, nd, nd, nd, nd, nd, nd
+
+    # ── UPLOAD path ───────────────────────────────────────────────────────────
     if not name or not name.strip():
         return store, "⚠ Battery name required.", nd, nd, nd, nd, nd, nd, nd
-    missing = [f for f, v in [("Discharge Rate", rate), ("Capacity", capacity),
-                               ("Energy", energy), ("Avg Voltage", voltage),
-                               ("Duration", duration), ("Max Charge V", maxv)] if v is None]
+    missing = [lbl for lbl, v in [
+        ("Discharge Rate", rate), ("Capacity", capacity),
+        ("Energy", energy),       ("Avg Voltage", voltage),
+        ("Duration", duration),   ("Max Charge V", maxv),
+    ] if v is None]
     if missing:
         return store, f"⚠ Missing: {', '.join(missing)}", nd, nd, nd, nd, nd, nd, nd
 
-    name = name.strip()
+    name  = name.strip()
     entry = {
-        "discharge_mA":   float(rate),
-        "capacity_mAh":   float(capacity),
-        "energy_mWh":     float(energy),
-        "avg_voltage_V":  float(voltage),
-        "duration_s":     float(duration),
-        "max_charge_V":   float(maxv),
+        "discharge_mA":  float(rate),
+        "capacity_mAh":  float(capacity),
+        "energy_mWh":    float(energy),
+        "avg_voltage_V": float(voltage),
+        "duration_s":    float(duration),
+        "max_charge_V":  float(maxv),
     }
     store.setdefault(name, [])
-    # Avoid duplicate discharge rates for same battery
     store[name] = [e for e in store[name] if e["discharge_mA"] != entry["discharge_mA"]]
     store[name].append(entry)
     store[name].sort(key=lambda e: e["discharge_mA"])
 
     return store, f"✅ Saved {name} @ {rate:.0f} mA", "", None, None, None, None, None, None
-
-
-# ── Delete custom battery from store ─────────────────────────────────────────
-@callback(
-    Output("batt-custom-store", "data", allow_duplicate=True),
-    Input({"type": "batt-delete-btn", "index": ALL}, "n_clicks"),
-    State("batt-custom-store", "data"),
-    prevent_initial_call=True,
-)
-def delete_custom_battery(_, store):
-    store     = dict(store or {})
-    triggered = ctx.triggered_id
-    if triggered and isinstance(triggered, dict):
-        store.pop(triggered.get("index", ""), None)
-    return store
 
 
 # ── Keep mirror store in sync with dropdown selection ─────────────────────────
