@@ -601,8 +601,8 @@ layout = html.Div([
     dcc.Store(id="_skel-dummy"),
 
     # ── Skeleton + content area ───────────────────────────────────────────────
-    html.Div([
-        # Skeleton — visible while loading, hidden once content arrives
+    html.Div(className="batt-skeleton-wrap", children=[
+        # Skeleton overlays the content area — position: absolute on top
         html.Div([
             # Mimics a chart: y-axis bar + plot area + x-axis bar
             html.Div(className="skel-chart-wrap", children=[
@@ -703,25 +703,21 @@ dash.clientside_callback(
 dash.clientside_callback(
     """
     function(loadClicks, activeTab, tabContent) {
-        const skel    = document.getElementById("batt-skeleton");
-        const content = document.getElementById("batt-tab-content");
-        if (!skel || !content) return window.dash_clientside.no_update;
+        const skel = document.getElementById("batt-skeleton");
+        if (!skel) return window.dash_clientside.no_update;
 
-        // Determine what fired using dash_clientside.callback_context
-        const triggered = window.dash_clientside.callback_context.triggered;
+        const triggered  = window.dash_clientside.callback_context.triggered;
         const triggerId  = triggered && triggered.length > 0
                            ? triggered[0].prop_id : "";
 
         if (triggerId === "batt-tab-content.children") {
-            // Content just arrived — hide skeleton, show chart
-            skel.style.display    = "none";
-            content.style.display = "";
+            // Content just arrived from server — hide skeleton
+            skel.style.display = "none";
         } else {
-            // Load button or tab switch — show skeleton immediately
-            // but only after at least one load has been requested
+            // Load button or tab switch fired — show skeleton immediately,
+            // but only after the button has been clicked at least once
             if (!loadClicks || loadClicks < 1) return window.dash_clientside.no_update;
-            skel.style.display    = "block";
-            content.style.display = "none";
+            skel.style.display = "block";
         }
         return window.dash_clientside.no_update;
     }

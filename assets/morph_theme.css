@@ -300,15 +300,24 @@ input[type="text"] {
   border-radius: 4px;
 }
 
-/* Outer wrapper — same height as a chart */
+/* Wrapper that holds both skeleton and real content, stacked */
+.batt-skeleton-wrap {
+  position: relative;
+  min-height: 500px;
+}
+
+/* Skeleton overlays absolutely — covers content while loading */
 .batt-skeleton {
-  width: 100%;
+  position: absolute;
+  top: 0; left: 0; right: 0;
   height: 500px;
   padding: 12px 8px 8px 8px;
-  display: flex;
+  display: none;              /* hidden by default; JS sets display:block */
   flex-direction: column;
   gap: 8px;
   box-sizing: border-box;
+  background: var(--dark-bg);
+  z-index: 10;
 }
 
 /* Chart body row: y-axis stub + plot area side by side */
