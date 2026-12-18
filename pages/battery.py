@@ -598,38 +598,13 @@ layout = html.Div([
 
     # Clientside callback — moves glider + updates store (no round-trip)
     dcc.Store(id="_pill-dummy"),
-    dcc.Store(id="_skel-dummy"),
 
-    # ── Skeleton + content area ───────────────────────────────────────────────
-    html.Div(className="batt-skeleton-wrap", children=[
-        # Skeleton overlays the content area — position: absolute on top
-        html.Div([
-            # Mimics a chart: y-axis bar + plot area + x-axis bar
-            html.Div(className="skel-chart-wrap", children=[
-                html.Div(className="skel-yaxis"),          # left axis stub
-                html.Div(className="skel-plot-area", children=[
-                    # Fake horizontal grid lines
-                    html.Div(className="skel-line"),
-                    html.Div(className="skel-line skel-line--mid"),
-                    html.Div(className="skel-line"),
-                    html.Div(className="skel-line skel-line--mid"),
-                    html.Div(className="skel-line"),
-                    # Fake curve blob
-                    html.Div(className="skel-curve"),
-                ]),
-            ]),
-            html.Div(className="skel-xaxis"),              # bottom axis stub
-            # Legend stubs
-            html.Div(className="skel-legend", children=[
-                html.Div(className="skel-legend-item"),
-                html.Div(className="skel-legend-item skel-legend-item--wide"),
-                html.Div(className="skel-legend-item"),
-            ]),
-        ], id="batt-skeleton", className="batt-skeleton", style={"display": "none"}),
-
-        # Actual chart content
-        html.Div(id="batt-tab-content"),
-    ]),
+    dcc.Loading(
+        id="batt-loading",
+        type="circle",
+        color="#00bfff",
+        children=html.Div(id="batt-tab-content"),
+    ),
 ], className="p-3")
 
 
@@ -698,36 +673,6 @@ dash.clientside_callback(
     prevent_initial_call=False,
 )
 
-
-# ── Skeleton: single callback handles show (on trigger) and hide (on content) ─
-dash.clientside_callback(
-    """
-    function(loadClicks, activeTab, tabContent) {
-        const skel = document.getElementById("batt-skeleton");
-        if (!skel) return window.dash_clientside.no_update;
-
-        const triggered  = window.dash_clientside.callback_context.triggered;
-        const triggerId  = triggered && triggered.length > 0
-                           ? triggered[0].prop_id : "";
-
-        if (triggerId === "batt-tab-content.children") {
-            // Content just arrived from server — hide skeleton
-            skel.style.display = "none";
-        } else {
-            // Load button or tab switch fired — show skeleton immediately,
-            // but only after the button has been clicked at least once
-            if (!loadClicks || loadClicks < 1) return window.dash_clientside.no_update;
-            skel.style.display = "block";
-        }
-        return window.dash_clientside.no_update;
-    }
-    """,
-    Output("_skel-dummy", "data"),
-    Input("batt-load-btn",    "n_clicks"),
-    Input("batt-active-tab",  "data"),
-    Input("batt-tab-content", "children"),
-    prevent_initial_call=True,
-)
 
 
 @callback(
