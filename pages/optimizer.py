@@ -30,7 +30,7 @@ def build_top_bar(df, n=10):
         marker_color=COLORS[:n],
         text=[f"{v:.1f} s" for v in top["flight_time_s"]],
         textposition="auto"))
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       title=f"Top {n} Configurations by Flight Time",
                       xaxis_title="Flight Time (s)", yaxis=dict(autorange="reversed"),
                       margin=dict(l=280, r=20, t=50, b=50), height=max(400, n * 45))
@@ -41,7 +41,7 @@ def build_heatmap(df, motor, battery):
     sub = df[(df["motor"] == motor) & (df["battery"] == battery)]
     if sub.empty:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                           title="No data for selected motor/battery.")
         return fig
     pivot = sub.pivot_table(values="flight_time_s",
@@ -49,7 +49,7 @@ def build_heatmap(df, motor, battery):
     fig = go.Figure(go.Heatmap(z=pivot.values, x=pivot.columns.tolist(),
                                 y=pivot.index.tolist(), colorscale="Viridis",
                                 colorbar=dict(title="Flight Time (s)")))
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       title=f"Flight Time Heatmap – {motor[:30]} × {battery[:30]}",
                       xaxis_title="Prop Length (mm)", yaxis_title="Prop Width (mm)",
                       margin=dict(l=80, r=20, t=60, b=50))
@@ -62,7 +62,7 @@ def build_scatter_matrix(df):
     fig = px.scatter_matrix(df.head(500), dimensions=present,
                             color="flight_time_s", color_continuous_scale="Viridis",
                             title="Parameter Scatter Matrix (top 500)",
-                            template="plotly_white")
+                            template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", margin=dict(l=50, r=50, t=50, b=50))
     return fig
 
@@ -71,7 +71,7 @@ def build_mass_fig(df):
     top = df.head(15)
     fig = go.Figure(go.Bar(x=list(range(1, len(top)+1)), y=top["total_mass_mg"].tolist(),
                            marker_color="steelblue"))
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       title="Total System Mass — Top 15 Configs",
                       xaxis_title="Rank", yaxis_title="Mass (mg)",
                       margin=dict(l=50, r=10, t=50, b=50))
@@ -222,7 +222,7 @@ def run_opt(_, sel_motors, sel_bats, l_range, w_range, body_mass, lift_margin):
 )
 def update_charts(csv_data, hm_motor, hm_battery):
     empty = go.Figure()
-    empty.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)")
+    empty.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
     if not csv_data:
         return empty, empty, empty, empty, "Run the optimizer first."
 

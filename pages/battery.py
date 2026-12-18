@@ -302,7 +302,7 @@ def fig_capacity(records: list) -> go.Figure:
                 line=dict(color=color, width=2, dash="dash")
             ))
 
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)", plot_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       xaxis_title="Capacity (mAh)", yaxis_title="Voltage (V)",
                       legend=dict(font=dict(size=9), groupclick="toggleitem"),
                       margin=dict(l=50, r=20, t=30, b=50))
@@ -330,7 +330,7 @@ def fig_voltage_time(records: list) -> go.Figure:
                 line=dict(color=color, width=2)
             ))
 
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)", plot_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       xaxis_title="Time (s)", yaxis_title="Voltage (V)",
                       legend=dict(font=dict(size=9), groupclick="toggleitem"),
                       margin=dict(l=50, r=20, t=30, b=50))
@@ -369,7 +369,7 @@ def fig_energy_power(records: list) -> go.Figure:
                 line=dict(color=marker_color, width=2, dash="dot")
             ))
 
-    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)", plot_bgcolor="rgba(222,227,234,0)",
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                       xaxis=dict(title="Discharge Power (mW)", rangemode="tozero"),
                       yaxis=dict(title="Total Energy (mWh)",   rangemode="tozero"),
                       legend=dict(font=dict(size=9), groupclick="toggleitem"),

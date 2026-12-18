@@ -45,7 +45,7 @@ def _store_to_df(store):
 def build_NW_vs_angle(df):
     fig = go.Figure()
     if df.empty or "flexure_angle_deg" not in df.columns:
-        fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
                           title="No data — add prop test entries to see this chart")
         return fig
     for i, (angle, grp) in enumerate(df.groupby("flexure_angle_deg")):
@@ -54,7 +54,7 @@ def build_NW_vs_angle(df):
             mode="markers", name=f"{angle}°",
             marker=dict(color=COLORS[i % len(COLORS)], size=8)))
     fig.update_layout(
-        template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
         title="N/W vs Prop Length by Flexure Angle  (Optimizer V3 Step 1)",
         xaxis_title="Prop Length (mm)", yaxis_title="N/W (N/W)",
         legend=dict(orientation="v", x=1.01),
@@ -65,7 +65,7 @@ def build_NW_vs_angle(df):
 def build_thrust_vs_power(df):
     fig = go.Figure()
     if df.empty:
-        fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)")
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
         return fig
     col = "motor_type" if "motor_type" in df.columns else "prop_width_mm"
     for i, (mt, grp) in enumerate(df.groupby(col)):
@@ -74,7 +74,7 @@ def build_thrust_vs_power(df):
             mode="markers", name=str(mt),
             marker=dict(color=COLORS[i % len(COLORS)], size=8, opacity=0.8)))
     fig.update_layout(
-        template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
         title="Thrust vs Electrical Power",
         xaxis_title="Power (mW)", yaxis_title="Thrust (mN)",
         legend=dict(orientation="v", x=1.01),
@@ -85,12 +85,12 @@ def build_thrust_vs_power(df):
 def build_NW_scatter(df):
     if df.empty:
         fig = go.Figure()
-        fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)")
+        fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
         return fig
     col = "motor_type" if "motor_type" in df.columns else "prop_width_mm"
     fig = px.scatter(df, x="prop_length_mm", y="N_per_W", color=col,
                      hover_data=df.columns.tolist(),
-                     title="N/W vs Prop Length", template="plotly_white")
+                     title="N/W vs Prop Length", template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",
                       legend=dict(orientation="v", x=1.01),
                       margin=dict(l=50, r=10, t=50, b=50))
@@ -109,7 +109,7 @@ def build_NW_surface(model):
         z=NW, x=L, y=W, colorscale="Viridis",
         colorbar=dict(title="N/W (N/W)"))])
     fig.update_layout(
-        template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
+        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
         title=f"N/W Surface Fit  ({model['eq_str']})  R²={model['R2']:.3f}",
         scene=dict(xaxis_title="Prop Length (mm)",
                    yaxis_title="Prop Width (mm)",
@@ -311,7 +311,7 @@ def refresh_list(store):
 def update_charts(angle, store):
     df    = _store_to_df(store)
     empty = go.Figure()
-    empty.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)")
+    empty.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
 
     if df.empty:
         msg = html.P("No data yet. Built-in prop_lift_tests data loads automatically "

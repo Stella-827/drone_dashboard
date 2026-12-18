@@ -1,380 +1,278 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Morph Neumorphic Theme — Drone Flight Optimizer
-   Based on Bootswatch Morph (bootswatch.com/morph)
+   Flight Optimizer — Dark Theme with Pill Glider
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ── Root tokens ─────────────────────────────────────────────────────────── */
 :root {
-  --morph-bg:          #dee3ea;   /* page background */
-  --morph-bg-2:        #c8d0da;   /* slightly darker surface */
-  --morph-bg-raised:   #e8ecf1;   /* raised element face */
-  --morph-shadow-dark: #b8bec7;   /* neumorphic dark shadow */
-  --morph-shadow-lite: #ffffff;   /* neumorphic light shadow */
-
-  --morph-primary:     #0d6efd;   /* Bootstrap blue */
-  --morph-secondary:   #6c757d;
-  --morph-text:        #31374a;   /* dark ink */
-  --morph-text-muted:  #6b7a90;
-  --morph-text-active: #0d6efd;
-
-  --morph-radius:      0.75rem;
-  --morph-radius-pill: 999px;
-  --morph-radius-sm:   0.4rem;
-
-  /* Neumorphic shadow pairs */
-  --neu-raised:        6px 6px 14px var(--morph-shadow-dark),
-                      -6px -6px 14px var(--morph-shadow-lite);
-  --neu-inset:   inset 4px 4px 10px var(--morph-shadow-dark),
-                 inset -4px -4px 10px var(--morph-shadow-lite);
-  --neu-sm:            3px 3px 8px var(--morph-shadow-dark),
-                      -3px -3px 8px var(--morph-shadow-lite);
+  --dark-bg:        #222;
+  --dark-surface:   #2b3035;
+  --dark-surface2:  #343a40;
+  --dark-border:    #495057;
+  --dark-text:      #f8f9fa;
+  --dark-muted:     #adb5bd;
+  --dark-primary:   #375a7f;
+  --dark-accent:    #00bfff;
 }
 
-/* ── Global reset ────────────────────────────────────────────────────────── */
-body {
-  background-color: var(--morph-bg) !important;
-  color: var(--morph-text) !important;
-  font-family: "Helvetica Neue", Arial, sans-serif;
+/* ── Global ──────────────────────────────────────────────────────────────── */
+body,
+html {
+  background-color: var(--dark-bg) !important;
+  color: var(--dark-text) !important;
+  font-size: 18px !important;        /* 2× the default 9px effective size */
 }
 
-/* ── Page content area ───────────────────────────────────────────────────── */
+/* ── Scale up ALL text uniformly ─────────────────────────────────────────── */
+p, span, div, li, td, th, label,
+.form-label, .text-muted, small,
+.small, .fw-bold, .fs-5 {
+  font-size: 1rem !important;        /* inherits the 18px body */
+}
+
+h1 { font-size: 2.4rem !important; }
+h2 { font-size: 2.0rem !important; }
+h3 { font-size: 1.75rem !important; }
+h4 { font-size: 1.5rem !important; }
+h5 { font-size: 1.3rem !important; }
+h6 { font-size: 1.1rem !important; }
+
+.fs-5    { font-size: 1.25rem !important; }
+.fs-lg   { font-size: 1.15rem !important; }
+.small,
+.text-muted.small { font-size: 0.9rem !important; }
+
+/* Nav link labels */
+.nav-link { font-size: 1.05rem !important; }
+
+/* ── Page background ─────────────────────────────────────────────────────── */
 #page-content,
-.page-content {
-  background-color: var(--morph-bg);
+[style*="marginLeft"] {
+  background-color: var(--dark-bg) !important;
 }
 
-/* ── Sidebar / navbar ────────────────────────────────────────────────────── */
-.morph-sidebar {
-  background-color: var(--morph-bg) !important;
-  border-right: none !important;
-  box-shadow: 6px 0 20px var(--morph-shadow-dark) !important;
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+/* Keep sidebar exactly as before — just ensure bg is dark */
+.bg-dark,
+[style*="backgroundColor: var(--morph-bg)"],
+[style*="backgroundColor:#dee3ea"] {
+  background-color: var(--dark-surface) !important;
 }
 
-/* Override DBC sidebar */
-.bg-dark.border-end {
-  background-color: var(--morph-bg) !important;
-  border-right: none !important;
-  box-shadow: 6px 0 20px rgba(184,190,199,0.9) !important;
-}
-
-/* Sidebar brand */
-.bg-dark.border-end .border-bottom {
-  border-bottom: 1px solid var(--morph-shadow-dark) !important;
-}
-
-.bg-dark.border-end .fs-5 {
-  color: var(--morph-text) !important;
-}
-
-/* Nav links */
-.nav-pills .nav-link {
-  color: var(--morph-text-muted) !important;
-  border-radius: var(--morph-radius) !important;
-  margin: 2px 8px !important;
-  font-weight: 500;
-  transition: all 180ms ease;
-}
-
-.nav-pills .nav-link:hover {
-  background-color: var(--morph-bg-raised) !important;
-  box-shadow: var(--neu-sm) !important;
-  color: var(--morph-text) !important;
-}
-
-.nav-pills .nav-link.active {
-  background-color: var(--morph-bg) !important;
-  box-shadow: var(--neu-inset) !important;
-  color: var(--morph-primary) !important;
-  font-weight: 600;
-}
-
-/* ── Cards / panels ──────────────────────────────────────────────────────── */
+/* ── Cards ───────────────────────────────────────────────────────────────── */
 .card {
-  background-color: var(--morph-bg) !important;
-  border: none !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: var(--neu-raised) !important;
-  color: var(--morph-text) !important;
+  background-color: var(--dark-surface) !important;
+  border-color: var(--dark-border) !important;
+  color: var(--dark-text) !important;
 }
-
 .card-header {
-  background-color: transparent !important;
-  border-bottom: 1px solid var(--morph-shadow-dark) !important;
-  font-weight: 600;
-  color: var(--morph-text) !important;
+  background-color: var(--dark-surface2) !important;
+  border-color: var(--dark-border) !important;
+  color: var(--dark-text) !important;
+  font-size: 1.05rem !important;
 }
 
-/* ── Headings & typography ───────────────────────────────────────────────── */
-h1, h2, h3, h4, h5, h6 {
-  color: var(--morph-text) !important;
-  font-weight: 700;
-}
-
-.text-muted, .text-muted small {
-  color: var(--morph-text-muted) !important;
-}
-
-label, .fw-bold {
-  color: var(--morph-text) !important;
-}
-
-/* ── Buttons ─────────────────────────────────────────────────────────────── */
-.btn-primary,
-.btn.btn-primary {
-  background: var(--morph-bg) !important;
-  color: var(--morph-primary) !important;
-  border: none !important;
-  border-radius: var(--morph-radius-pill) !important;
-  box-shadow: var(--neu-raised) !important;
-  font-weight: 600;
-  padding: 0.45rem 1.4rem;
-  transition: box-shadow 150ms ease, transform 100ms ease;
-}
-
-.btn-primary:hover,
-.btn.btn-primary:hover {
-  box-shadow: var(--neu-sm) !important;
-  transform: translateY(1px);
-  color: var(--morph-primary) !important;
-}
-
-.btn-primary:active,
-.btn.btn-primary:active {
-  box-shadow: var(--neu-inset) !important;
-  transform: translateY(2px);
-}
-
-.btn-secondary,
-.btn-outline-secondary,
-.btn-danger {
-  background: var(--morph-bg) !important;
-  border: none !important;
-  border-radius: var(--morph-radius-pill) !important;
-  box-shadow: var(--neu-sm) !important;
-  font-weight: 500;
-  transition: box-shadow 150ms ease;
-}
-
-.btn-secondary { color: var(--morph-secondary) !important; }
-.btn-danger    { color: #dc3545 !important; }
-
-.btn-secondary:hover,
-.btn-outline-secondary:hover,
-.btn-danger:hover {
-  box-shadow: var(--neu-raised) !important;
-}
-
-.btn-secondary:active,
-.btn-danger:active {
-  box-shadow: var(--neu-inset) !important;
-}
-
-/* ── Dropdowns ───────────────────────────────────────────────────────────── */
-/* Dash dcc.Dropdown wraps a Select2-style widget */
-.Select-control,
-.Select--single .Select-control,
-.Select--multi  .Select-control {
-  background-color: var(--morph-bg) !important;
-  border: none !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: var(--neu-inset) !important;
-  color: var(--morph-text) !important;
-}
-
-.Select-menu-outer {
-  background-color: var(--morph-bg-raised) !important;
-  border: none !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: var(--neu-raised) !important;
-  color: var(--morph-text) !important;
-  z-index: 9999;
-}
-
-.Select-option {
-  background-color: transparent !important;
-  color: var(--morph-text) !important;
-}
-
-.Select-option.is-focused {
-  background-color: rgba(13,110,253,0.1) !important;
-}
-
-.Select-option.is-selected {
-  background-color: rgba(13,110,253,0.18) !important;
-  font-weight: 600;
-}
-
-.Select-value-label { color: var(--morph-text) !important; }
-.Select-placeholder  { color: var(--morph-text-muted) !important; }
-
-/* Multi-value tags */
-.Select-value {
-  background-color: var(--morph-bg-raised) !important;
-  border: none !important;
-  border-radius: var(--morph-radius-pill) !important;
-  box-shadow: var(--neu-sm) !important;
-  color: var(--morph-text) !important;
-}
-
-/* ── Accordion / collapse (Add Motor, etc.) ──────────────────────────────── */
+/* ── Accordion ───────────────────────────────────────────────────────────── */
 .accordion-item {
-  background-color: var(--morph-bg) !important;
-  border: none !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: var(--neu-raised) !important;
-  margin-bottom: 0.75rem;
+  background-color: var(--dark-surface) !important;
+  border-color: var(--dark-border) !important;
 }
-
 .accordion-button {
-  background-color: var(--morph-bg) !important;
-  color: var(--morph-text) !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: none !important;
-  font-weight: 600;
+  background-color: var(--dark-surface) !important;
+  color: var(--dark-text) !important;
+  font-size: 1rem !important;
 }
-
 .accordion-button:not(.collapsed) {
-  color: var(--morph-primary) !important;
+  color: var(--dark-accent) !important;
+  background-color: var(--dark-surface2) !important;
   box-shadow: none !important;
 }
-
-.accordion-button::after {
-  filter: invert(0.3) sepia(1) saturate(3) hue-rotate(190deg);
+.accordion-body {
+  background-color: var(--dark-surface) !important;
+  color: var(--dark-text) !important;
 }
 
-.accordion-body {
-  background-color: var(--morph-bg) !important;
-  border-radius: 0 0 var(--morph-radius) var(--morph-radius);
+/* ── Buttons — monotone dark style ───────────────────────────────────────── */
+.btn,
+.btn-primary,
+.btn-secondary,
+.btn-success,
+.btn-danger,
+.btn-outline-secondary {
+  background-color: var(--dark-surface2) !important;
+  border-color: var(--dark-border) !important;
+  color: var(--dark-text) !important;
+  border-radius: 999px !important;
+  font-size: 1rem !important;
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.btn:hover,
+.btn-primary:hover,
+.btn-secondary:hover,
+.btn-danger:hover {
+  background-color: var(--dark-border) !important;
+  color: var(--dark-text) !important;
+}
+.btn:active,
+.btn-primary:active {
+  background-color: #555 !important;
+}
+/* Keep danger color for delete buttons */
+.btn-danger {
+  color: #ff6b6b !important;
 }
 
 /* ── Form inputs ─────────────────────────────────────────────────────────── */
 .form-control,
 .form-select,
+.dbc-input,
 input[type="number"],
 input[type="text"] {
-  background-color: var(--morph-bg) !important;
-  color: var(--morph-text) !important;
-  border: none !important;
-  border-radius: var(--morph-radius-sm) !important;
-  box-shadow: var(--neu-inset) !important;
-  transition: box-shadow 180ms ease;
+  background-color: var(--dark-surface2) !important;
+  color: var(--dark-text) !important;
+  border-color: var(--dark-border) !important;
+  border-radius: 0.5rem !important;
+  font-size: 1rem !important;
+}
+.form-control::placeholder { color: var(--dark-muted) !important; }
+.form-control:focus {
+  background-color: var(--dark-surface2) !important;
+  color: var(--dark-text) !important;
+  border-color: var(--dark-accent) !important;
+  box-shadow: 0 0 0 0.2rem rgba(0,191,255,0.2) !important;
 }
 
-.form-control:focus,
-.form-select:focus,
-input:focus {
-  outline: none !important;
-  box-shadow: var(--neu-inset),
-              0 0 0 3px rgba(13,110,253,0.2) !important;
+/* ── Dash dropdown (Select2) ─────────────────────────────────────────────── */
+.Select-control,
+.Select--single .Select-control,
+.Select--multi  .Select-control {
+  background-color: var(--dark-surface2) !important;
+  border-color: var(--dark-border) !important;
+  border-radius: 0.5rem !important;
+  color: var(--dark-text) !important;
+}
+.Select-menu-outer {
+  background-color: var(--dark-surface) !important;
+  border-color: var(--dark-border) !important;
+  color: var(--dark-text) !important;
+  z-index: 9999;
+}
+.Select-option {
+  background-color: transparent !important;
+  color: var(--dark-text) !important;
+  font-size: 1rem !important;
+}
+.Select-option.is-focused  { background-color: var(--dark-surface2) !important; }
+.Select-option.is-selected { background-color: var(--dark-primary) !important; }
+.Select-value-label        { color: var(--dark-text) !important; font-size: 1rem !important; }
+.Select-placeholder        { color: var(--dark-muted) !important; }
+.Select-value {
+  background-color: var(--dark-surface2) !important;
+  border-color: var(--dark-border) !important;
+  border-radius: 999px !important;
+  color: var(--dark-text) !important;
 }
 
-.form-label, label {
-  color: var(--morph-text) !important;
-  font-weight: 500;
+/* ── DataTable ───────────────────────────────────────────────────────────── */
+.dash-header {
+  background-color: var(--dark-surface2) !important;
+  color: var(--dark-text) !important;
+  font-size: 1rem !important;
+  font-weight: 700;
+}
+.dash-cell {
+  background-color: var(--dark-surface) !important;
+  color: var(--dark-text) !important;
+  border-color: var(--dark-border) !important;
+  font-size: 1rem !important;
 }
 
 /* ── Alerts ──────────────────────────────────────────────────────────────── */
 .alert {
-  border: none !important;
-  border-radius: var(--morph-radius) !important;
-  box-shadow: var(--neu-sm) !important;
+  font-size: 1rem !important;
 }
-
 .alert-secondary {
-  background-color: var(--morph-bg-raised) !important;
-  color: var(--morph-text-muted) !important;
+  background-color: var(--dark-surface2) !important;
+  color: var(--dark-muted) !important;
+  border-color: var(--dark-border) !important;
 }
 
-.alert-warning {
-  background-color: #fdf3e0 !important;
-  color: #856404 !important;
+/* ── DBC Tabs (motor, thrust, optimizer pages) ───────────────────────────── */
+.nav-tabs {
+  border-color: var(--dark-border) !important;
+}
+.nav-tabs .nav-link {
+  color: var(--dark-muted) !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+  font-size: 1rem !important;
+  border-radius: 999px 999px 0 0 !important;
+}
+.nav-tabs .nav-link.active,
+.nav-tabs .nav-link:hover {
+  color: var(--dark-text) !important;
+  background-color: var(--dark-surface2) !important;
+  border-color: var(--dark-border) var(--dark-border) var(--dark-surface2) !important;
+}
+.tab-content {
+  background-color: var(--dark-surface) !important;
+  border: 1px solid var(--dark-border) !important;
+  border-top: none !important;
+  padding: 1rem;
+  border-radius: 0 0 0.5rem 0.5rem;
 }
 
-/* ── DataTable ───────────────────────────────────────────────────────────── */
-.dash-spreadsheet-container .dash-spreadsheet {
-  border-radius: var(--morph-radius) !important;
-  overflow: hidden;
-  box-shadow: var(--neu-raised) !important;
+/* ── Pill glider — dark monotone ─────────────────────────────────────────── */
+.pill-track {
+  background: var(--dark-surface2) !important;
+  border-radius: 999px !important;
+  padding: 5px !important;
+  display: inline-flex;
+  margin-bottom: 1rem;
+}
+.pill-glider {
+  background: var(--dark-border) !important;
+  border-radius: 999px !important;
+}
+.pill-btn {
+  color: var(--dark-muted) !important;
+  font-size: 1rem !important;
+  font-weight: 500;
+  border-radius: 999px !important;
+  padding: 8px 22px !important;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: color 180ms;
+}
+.pill-btn.active {
+  color: var(--dark-text) !important;
+  font-weight: 700 !important;
+}
+.pill-btn:hover:not(.active) {
+  color: var(--dark-text) !important;
 }
 
-.dash-header {
-  background-color: var(--morph-bg-raised) !important;
-  color: var(--morph-text) !important;
-  font-weight: 700;
-}
+/* ── Slider ──────────────────────────────────────────────────────────────── */
+.rc-slider-track       { background-color: var(--dark-primary) !important; }
+.rc-slider-handle      { border-color: var(--dark-primary) !important; background: var(--dark-text) !important; }
+.rc-slider-rail        { background-color: var(--dark-border) !important; }
+.rc-slider-mark-text   { color: var(--dark-muted) !important; font-size: 0.9rem !important; }
 
-.dash-cell {
-  background-color: var(--morph-bg) !important;
-  color: var(--morph-text) !important;
-  border-color: var(--morph-shadow-dark) !important;
-}
-
-/* ── Plotly chart backgrounds ────────────────────────────────────────────── */
-.js-plotly-plot .plotly,
-.plot-container {
-  border-radius: var(--morph-radius) !important;
-}
-
-/* Override plotly dark paper/plot bg to match Morph */
-.js-plotly-plot .bg {
-  fill: var(--morph-bg) !important;
+/* ── List group (motor list) ─────────────────────────────────────────────── */
+.list-group-item {
+  background-color: var(--dark-surface) !important;
+  color: var(--dark-text) !important;
+  border-color: var(--dark-border) !important;
+  font-size: 1rem !important;
 }
 
 /* ── Loading spinner ─────────────────────────────────────────────────────── */
-._dash-loading-callback {
-  background: rgba(222,227,234,0.7) !important;
-}
+._dash-loading-callback { background: rgba(34,34,34,0.7) !important; }
 
-/* ── Pill glider (overrides pill_glider.css for Morph style) ─────────────── */
-.pill-track {
-  background: var(--morph-bg) !important;
-  box-shadow: var(--neu-inset) !important;
-  border-radius: var(--morph-radius-pill) !important;
-  padding: 5px !important;
-}
-
-.pill-glider {
-  background: var(--morph-bg) !important;
-  box-shadow: var(--neu-raised) !important;
-  border-radius: var(--morph-radius-pill) !important;
-}
-
-.pill-btn {
-  color: var(--morph-text-muted) !important;
-  font-weight: 500;
-  border-radius: var(--morph-radius-pill) !important;
-  padding: 7px 20px !important;
-}
-
-.pill-btn.active {
-  color: var(--morph-primary) !important;
-  font-weight: 700 !important;
-}
-
-.pill-btn:hover:not(.active) {
-  color: var(--morph-text) !important;
-}
-
-/* ── Status text ─────────────────────────────────────────────────────────── */
-#batt-status, .text-muted.small {
-  color: var(--morph-text-muted) !important;
-}
-
-/* ── Rows and layout spacers ─────────────────────────────────────────────── */
-.border-secondary {
-  border-color: var(--morph-shadow-dark) !important;
-}
-
-/* ── Scrollbar (webkit) ──────────────────────────────────────────────────── */
+/* ── Scrollbar ───────────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track {
-  background: var(--morph-bg);
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--morph-shadow-dark);
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--morph-text-muted);
-}
+::-webkit-scrollbar-track  { background: var(--dark-bg); }
+::-webkit-scrollbar-thumb  { background: var(--dark-border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--dark-muted); }
