@@ -1,0 +1,380 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Morph Neumorphic Theme — Drone Flight Optimizer
+   Based on Bootswatch Morph (bootswatch.com/morph)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Root tokens ─────────────────────────────────────────────────────────── */
+:root {
+  --morph-bg:          #dee3ea;   /* page background */
+  --morph-bg-2:        #c8d0da;   /* slightly darker surface */
+  --morph-bg-raised:   #e8ecf1;   /* raised element face */
+  --morph-shadow-dark: #b8bec7;   /* neumorphic dark shadow */
+  --morph-shadow-lite: #ffffff;   /* neumorphic light shadow */
+
+  --morph-primary:     #0d6efd;   /* Bootstrap blue */
+  --morph-secondary:   #6c757d;
+  --morph-text:        #31374a;   /* dark ink */
+  --morph-text-muted:  #6b7a90;
+  --morph-text-active: #0d6efd;
+
+  --morph-radius:      0.75rem;
+  --morph-radius-pill: 999px;
+  --morph-radius-sm:   0.4rem;
+
+  /* Neumorphic shadow pairs */
+  --neu-raised:        6px 6px 14px var(--morph-shadow-dark),
+                      -6px -6px 14px var(--morph-shadow-lite);
+  --neu-inset:   inset 4px 4px 10px var(--morph-shadow-dark),
+                 inset -4px -4px 10px var(--morph-shadow-lite);
+  --neu-sm:            3px 3px 8px var(--morph-shadow-dark),
+                      -3px -3px 8px var(--morph-shadow-lite);
+}
+
+/* ── Global reset ────────────────────────────────────────────────────────── */
+body {
+  background-color: var(--morph-bg) !important;
+  color: var(--morph-text) !important;
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ── Page content area ───────────────────────────────────────────────────── */
+#page-content,
+.page-content {
+  background-color: var(--morph-bg);
+}
+
+/* ── Sidebar / navbar ────────────────────────────────────────────────────── */
+.morph-sidebar {
+  background-color: var(--morph-bg) !important;
+  border-right: none !important;
+  box-shadow: 6px 0 20px var(--morph-shadow-dark) !important;
+}
+
+/* Override DBC sidebar */
+.bg-dark.border-end {
+  background-color: var(--morph-bg) !important;
+  border-right: none !important;
+  box-shadow: 6px 0 20px rgba(184,190,199,0.9) !important;
+}
+
+/* Sidebar brand */
+.bg-dark.border-end .border-bottom {
+  border-bottom: 1px solid var(--morph-shadow-dark) !important;
+}
+
+.bg-dark.border-end .fs-5 {
+  color: var(--morph-text) !important;
+}
+
+/* Nav links */
+.nav-pills .nav-link {
+  color: var(--morph-text-muted) !important;
+  border-radius: var(--morph-radius) !important;
+  margin: 2px 8px !important;
+  font-weight: 500;
+  transition: all 180ms ease;
+}
+
+.nav-pills .nav-link:hover {
+  background-color: var(--morph-bg-raised) !important;
+  box-shadow: var(--neu-sm) !important;
+  color: var(--morph-text) !important;
+}
+
+.nav-pills .nav-link.active {
+  background-color: var(--morph-bg) !important;
+  box-shadow: var(--neu-inset) !important;
+  color: var(--morph-primary) !important;
+  font-weight: 600;
+}
+
+/* ── Cards / panels ──────────────────────────────────────────────────────── */
+.card {
+  background-color: var(--morph-bg) !important;
+  border: none !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: var(--neu-raised) !important;
+  color: var(--morph-text) !important;
+}
+
+.card-header {
+  background-color: transparent !important;
+  border-bottom: 1px solid var(--morph-shadow-dark) !important;
+  font-weight: 600;
+  color: var(--morph-text) !important;
+}
+
+/* ── Headings & typography ───────────────────────────────────────────────── */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--morph-text) !important;
+  font-weight: 700;
+}
+
+.text-muted, .text-muted small {
+  color: var(--morph-text-muted) !important;
+}
+
+label, .fw-bold {
+  color: var(--morph-text) !important;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.btn-primary,
+.btn.btn-primary {
+  background: var(--morph-bg) !important;
+  color: var(--morph-primary) !important;
+  border: none !important;
+  border-radius: var(--morph-radius-pill) !important;
+  box-shadow: var(--neu-raised) !important;
+  font-weight: 600;
+  padding: 0.45rem 1.4rem;
+  transition: box-shadow 150ms ease, transform 100ms ease;
+}
+
+.btn-primary:hover,
+.btn.btn-primary:hover {
+  box-shadow: var(--neu-sm) !important;
+  transform: translateY(1px);
+  color: var(--morph-primary) !important;
+}
+
+.btn-primary:active,
+.btn.btn-primary:active {
+  box-shadow: var(--neu-inset) !important;
+  transform: translateY(2px);
+}
+
+.btn-secondary,
+.btn-outline-secondary,
+.btn-danger {
+  background: var(--morph-bg) !important;
+  border: none !important;
+  border-radius: var(--morph-radius-pill) !important;
+  box-shadow: var(--neu-sm) !important;
+  font-weight: 500;
+  transition: box-shadow 150ms ease;
+}
+
+.btn-secondary { color: var(--morph-secondary) !important; }
+.btn-danger    { color: #dc3545 !important; }
+
+.btn-secondary:hover,
+.btn-outline-secondary:hover,
+.btn-danger:hover {
+  box-shadow: var(--neu-raised) !important;
+}
+
+.btn-secondary:active,
+.btn-danger:active {
+  box-shadow: var(--neu-inset) !important;
+}
+
+/* ── Dropdowns ───────────────────────────────────────────────────────────── */
+/* Dash dcc.Dropdown wraps a Select2-style widget */
+.Select-control,
+.Select--single .Select-control,
+.Select--multi  .Select-control {
+  background-color: var(--morph-bg) !important;
+  border: none !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: var(--neu-inset) !important;
+  color: var(--morph-text) !important;
+}
+
+.Select-menu-outer {
+  background-color: var(--morph-bg-raised) !important;
+  border: none !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: var(--neu-raised) !important;
+  color: var(--morph-text) !important;
+  z-index: 9999;
+}
+
+.Select-option {
+  background-color: transparent !important;
+  color: var(--morph-text) !important;
+}
+
+.Select-option.is-focused {
+  background-color: rgba(13,110,253,0.1) !important;
+}
+
+.Select-option.is-selected {
+  background-color: rgba(13,110,253,0.18) !important;
+  font-weight: 600;
+}
+
+.Select-value-label { color: var(--morph-text) !important; }
+.Select-placeholder  { color: var(--morph-text-muted) !important; }
+
+/* Multi-value tags */
+.Select-value {
+  background-color: var(--morph-bg-raised) !important;
+  border: none !important;
+  border-radius: var(--morph-radius-pill) !important;
+  box-shadow: var(--neu-sm) !important;
+  color: var(--morph-text) !important;
+}
+
+/* ── Accordion / collapse (Add Motor, etc.) ──────────────────────────────── */
+.accordion-item {
+  background-color: var(--morph-bg) !important;
+  border: none !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: var(--neu-raised) !important;
+  margin-bottom: 0.75rem;
+}
+
+.accordion-button {
+  background-color: var(--morph-bg) !important;
+  color: var(--morph-text) !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: none !important;
+  font-weight: 600;
+}
+
+.accordion-button:not(.collapsed) {
+  color: var(--morph-primary) !important;
+  box-shadow: none !important;
+}
+
+.accordion-button::after {
+  filter: invert(0.3) sepia(1) saturate(3) hue-rotate(190deg);
+}
+
+.accordion-body {
+  background-color: var(--morph-bg) !important;
+  border-radius: 0 0 var(--morph-radius) var(--morph-radius);
+}
+
+/* ── Form inputs ─────────────────────────────────────────────────────────── */
+.form-control,
+.form-select,
+input[type="number"],
+input[type="text"] {
+  background-color: var(--morph-bg) !important;
+  color: var(--morph-text) !important;
+  border: none !important;
+  border-radius: var(--morph-radius-sm) !important;
+  box-shadow: var(--neu-inset) !important;
+  transition: box-shadow 180ms ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+input:focus {
+  outline: none !important;
+  box-shadow: var(--neu-inset),
+              0 0 0 3px rgba(13,110,253,0.2) !important;
+}
+
+.form-label, label {
+  color: var(--morph-text) !important;
+  font-weight: 500;
+}
+
+/* ── Alerts ──────────────────────────────────────────────────────────────── */
+.alert {
+  border: none !important;
+  border-radius: var(--morph-radius) !important;
+  box-shadow: var(--neu-sm) !important;
+}
+
+.alert-secondary {
+  background-color: var(--morph-bg-raised) !important;
+  color: var(--morph-text-muted) !important;
+}
+
+.alert-warning {
+  background-color: #fdf3e0 !important;
+  color: #856404 !important;
+}
+
+/* ── DataTable ───────────────────────────────────────────────────────────── */
+.dash-spreadsheet-container .dash-spreadsheet {
+  border-radius: var(--morph-radius) !important;
+  overflow: hidden;
+  box-shadow: var(--neu-raised) !important;
+}
+
+.dash-header {
+  background-color: var(--morph-bg-raised) !important;
+  color: var(--morph-text) !important;
+  font-weight: 700;
+}
+
+.dash-cell {
+  background-color: var(--morph-bg) !important;
+  color: var(--morph-text) !important;
+  border-color: var(--morph-shadow-dark) !important;
+}
+
+/* ── Plotly chart backgrounds ────────────────────────────────────────────── */
+.js-plotly-plot .plotly,
+.plot-container {
+  border-radius: var(--morph-radius) !important;
+}
+
+/* Override plotly dark paper/plot bg to match Morph */
+.js-plotly-plot .bg {
+  fill: var(--morph-bg) !important;
+}
+
+/* ── Loading spinner ─────────────────────────────────────────────────────── */
+._dash-loading-callback {
+  background: rgba(222,227,234,0.7) !important;
+}
+
+/* ── Pill glider (overrides pill_glider.css for Morph style) ─────────────── */
+.pill-track {
+  background: var(--morph-bg) !important;
+  box-shadow: var(--neu-inset) !important;
+  border-radius: var(--morph-radius-pill) !important;
+  padding: 5px !important;
+}
+
+.pill-glider {
+  background: var(--morph-bg) !important;
+  box-shadow: var(--neu-raised) !important;
+  border-radius: var(--morph-radius-pill) !important;
+}
+
+.pill-btn {
+  color: var(--morph-text-muted) !important;
+  font-weight: 500;
+  border-radius: var(--morph-radius-pill) !important;
+  padding: 7px 20px !important;
+}
+
+.pill-btn.active {
+  color: var(--morph-primary) !important;
+  font-weight: 700 !important;
+}
+
+.pill-btn:hover:not(.active) {
+  color: var(--morph-text) !important;
+}
+
+/* ── Status text ─────────────────────────────────────────────────────────── */
+#batt-status, .text-muted.small {
+  color: var(--morph-text-muted) !important;
+}
+
+/* ── Rows and layout spacers ─────────────────────────────────────────────── */
+.border-secondary {
+  border-color: var(--morph-shadow-dark) !important;
+}
+
+/* ── Scrollbar (webkit) ──────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track {
+  background: var(--morph-bg);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--morph-shadow-dark);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--morph-text-muted);
+}

@@ -1,19 +1,17 @@
-/* ── Pill glider tab bar ─────────────────────────────────────────────────── */
+/* ── Pill glider tab bar — base layout (colors overridden by morph_theme.css) */
 .pill-track {
     position: relative;
     display: inline-flex;
-    background: #1e2a38;
     border-radius: 999px;
-    padding: 4px;
+    padding: 5px;
     gap: 0;
     margin-bottom: 1rem;
 }
 
 .pill-glider {
     position: absolute;
-    top: 4px;
-    height: calc(100% - 8px);
-    background: #0d6efd;
+    top: 5px;
+    height: calc(100% - 10px);
     border-radius: 999px;
     transition:
         left   220ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -28,20 +26,10 @@
     background: transparent;
     border: none;
     border-radius: 999px;
-    color: #adb5bd;
     font-size: 0.85rem;
-    padding: 6px 18px;
+    padding: 7px 20px;
     cursor: pointer;
     transition: color 180ms;
     white-space: nowrap;
     user-select: none;
-}
-
-.pill-btn.active {
-    color: #ffffff;
-    font-weight: 600;
-}
-
-.pill-btn:hover:not(.active) {
-    color: #dee2e6;
 }

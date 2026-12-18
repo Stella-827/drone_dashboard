@@ -44,7 +44,7 @@ def build_params_table(store, selected):
     return dbc.Table(
         [html.Thead(html.Tr([html.Th(k) for k in rows[0]]))] +
         [html.Tbody([html.Tr([html.Td(r[k]) for k in r]) for r in rows])],
-        striped=True, bordered=True, hover=True, size="sm", className="text-white")
+        striped=True, bordered=True, hover=True, size="sm", className="text-dark")
 
 
 def build_comparison(store, selected):
@@ -58,7 +58,7 @@ def build_comparison(store, selected):
     fig.add_trace(go.Bar(x=names, y=K_vals, marker_color=c, showlegend=False), row=1, col=1)
     fig.add_trace(go.Bar(x=names, y=R_vals, marker_color=c, showlegend=False), row=1, col=2)
     fig.add_trace(go.Bar(x=names, y=mass,   marker_color=c, showlegend=False), row=1, col=3)
-    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+    fig.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
                       title="Motor Parameters Comparison",
                       margin=dict(l=50, r=10, t=70, b=100), height=420)
     fig.update_xaxes(tickangle=-40)
@@ -85,7 +85,7 @@ def build_efficiency(store, selected, V=3.7):
             x=P_elec * 1000, y=eta * 100,
             name=name, line=dict(color=COLORS[i % len(COLORS)], width=2)))
     fig.update_layout(
-        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
         title=f"Motor Efficiency vs Electrical Power  (V = {V:.1f} V)",
         xaxis_title="Electrical Power (mW)", yaxis_title="Efficiency (%)",
         legend=dict(orientation="v", x=1.01),
@@ -109,7 +109,7 @@ def build_torque_speed(store, selected, V=3.7):
             x=rpm, y=torque * 1000,
             name=name, line=dict(color=COLORS[i % len(COLORS)], width=2)))
     fig.update_layout(
-        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        template="plotly_white", paper_bgcolor="rgba(222,227,234,0)",
         title=f"Torque vs RPM  (V = {V:.1f} V)",
         xaxis_title="RPM", yaxis_title="Torque (mNm)",
         legend=dict(orientation="v", x=1.01),
@@ -139,7 +139,7 @@ def motor_list_ui(store):
                                color="danger", size="sm", className="py-0 px-2"),
                     width=3, className="text-end"),
             ], align="center"),
-            className="bg-transparent border-secondary text-white py-1",
+            className="bg-transparent border-secondary py-1",
         ))
     return dbc.ListGroup(items, flush=True)
 
@@ -149,7 +149,7 @@ layout = dbc.Container(fluid=True, children=[
     dcc.Store(id="motor-store", data=None),
     dcc.Store(id="motor-init-trigger", data=0),
 
-    html.H3("⚙️ Motor Characterization", className="mb-4 mt-2 text-info"),
+    html.H3("⚙️ Motor Characterization", className="mb-4 mt-2 text-primary"),
 
     dbc.Row([
         dbc.Col([
@@ -290,7 +290,7 @@ def refresh_list(store):
 )
 def update_charts(selected, V, store):
     empty = go.Figure()
-    empty.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)")
+    empty.update_layout(template="plotly_white", paper_bgcolor="rgba(222,227,234,0)")
     store    = store or {}
     selected = [s for s in (selected or []) if s in store]
     if not selected:
