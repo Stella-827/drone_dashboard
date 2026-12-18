@@ -64,6 +64,20 @@ BATTERY_GROUPS = {
         "PowerStream-15x10mm-1100mg 150mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSoX638xAOUAUSUPC7t3iGx_iFcWouqUHUkp8airELlWW_T_6MRPddKW_mP1XhwICZOxltHZZI8Ky_G/pub?gid=1952703455&single=true&output=csv",
         "PowerStream-15x10mm-1100mg 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR3YDQfVCPZKSJ8OZ3qleDJpqGQh-suv3JSQw-EsFfDDnM4M0CeEEYEDaAxOHfMUjHADOkZndIxMWmx/pub?gid=1262850056&single=true&output=csv",
     },
+    "4009090 600mg 30mAh": {
+        "4009090-600mg-30mAh 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vT8yMyidp1qb0hnbyQVX7Gz8sxjZu6mI_ILLiN9eXexGhzUq-HWGUP3iGxSf4d7NFb85-T4h2nfcqi7/pub?gid=1270856475&single=true&output=csv",
+        "4009090-600mg-30mAh 250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSUeWhfdg2-3lpLwECx1t1ExqCZ9gmRdCPLTbigAWu0ld_0uULEqAoKaDP6Rv_ouxE09NRoYPl5T6PY/pub?gid=1755309243&single=true&output=csv",
+        "4009090-600mg-30mAh 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRdRqCMFNTYTCfE7BScmPNDNM5fRNmauZpyTY8-C5SWokN014JlP0AlaKzg05AGcjRU74FSuD52J72D/pub?gid=502491536&single=true&output=csv",
+    },
+    "400808 550mg 25mAh": {
+        "400808-550mg-25mAh 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQsOM1NqVzTqZXXUEtYej_iYeg4drr6wgHr3kfY87kdwbJc98rZNLTWBAyrL9jCLG4tUBCQVz0Jklew/pub?gid=1083428983&single=true&output=csv",
+        "400808-550mg-25mAh 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vTUcmmZrOfeCus2S9m4Bqbzf0seGsuRxkM0y_AgPsUPruEJd4F4sGJAsy1lEkTIHyBMLcZQYwendhhd/pub?gid=272921877&single=true&output=csv",
+    },
+    "501010 700mg 35mAh": {
+        "501010-700mg-35mAh 200mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vQqKyh2Oc_1jDpBlRawOFZvK1zrvOT_64jBr0izxOaD7q7srpDEcQxjt-S-biCRjiH_ZCnDv2GocRog/pub?gid=872085558&single=true&output=csv",
+        "501010-700mg-35mAh 250mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vR98QK0LaTj_zz4cMfZlIs90KXDt7j0YSMXWnGv-cnF3lNAC8TNfwv5ypCpc88itfu3wST0tKHy2y-Z/pub?gid=547710534&single=true&output=csv",
+        "501010-700mg-35mAh 300mA": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSOwN-vw_98v6zosJom4yTrxx_25zeP_xy98_XfOZbRvy_D1YbaJmsDaOLXTJ7bNDZdgKe6bIcctq7o/pub?gid=1679914395&single=true&output=csv",
+    },
 }
 
 # ── Per-battery color palettes (solid for discharge, dashed for charge) ───────
@@ -79,6 +93,9 @@ BATTERY_PALETTES = {
     "Yellow 712mg":               ["#bcbd22", "#dbdc65", "#eeeea0"],   # yellows
     "PowerStream 1300mg":         ["#8c564b", "#b5856b", "#d4a98a"],   # browns
     "PowerStream 15x10mm 1100mg": ["#7f7f7f", "#aaaaaa", "#cccccc"],   # greys
+    "4009090 600mg 30mAh":        ["#f0027f", "#f771b1", "#fbb8d4"],   # hot pinks
+    "400808 550mg 25mAh":         ["#386cb0", "#74a9d8", "#b2d4ee"],   # steel blues
+    "501010 700mg 35mAh":         ["#bf5b17", "#e08040", "#f0b080"],   # burnt oranges
 }
 FALLBACK_PALETTES = [
     ["#f0027f", "#f771b1", "#fbb8d4"],   # hot pinks
