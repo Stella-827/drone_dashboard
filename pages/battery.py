@@ -723,6 +723,7 @@ dash.clientside_callback(
     Input("batt-load-btn",   "n_clicks"),
     Input("batt-active-tab", "data"),
     prevent_initial_call=True,
+    allow_duplicate=True,
 )
 
 # ── Skeleton: HIDE as soon as real content lands in the tab area ──────────────
