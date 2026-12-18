@@ -461,7 +461,8 @@ def _num_input(id_, placeholder, step=None):
 layout = html.Div([
     # Stores
     dcc.Store(id="batt-figs-store"),
-    dcc.Store(id="batt-custom-store", data={}),   # {name: [record, ...]}
+    dcc.Store(id="batt-custom-store", data={}),      # {name: [record, ...]}
+    dcc.Store(id="batt-selected-store", data=[list(BATTERY_GROUPS.keys())[0]]),  # mirrors dropdown value
 
     html.H4("🔋 Battery Characterization", className="mb-3"),
 
@@ -678,7 +679,7 @@ dash.clientside_callback(
     Output("batt-figs-store", "data"),
     Output("batt-status", "children"),
     Input("batt-load-btn", "n_clicks"),
-    State("batt-group-dropdown", "value"),
+    State("batt-selected-store", "data"),   # read from mirror store, not dynamic dropdown
     State("batt-custom-store", "data"),
     prevent_initial_call=True,
 )
@@ -877,30 +878,51 @@ def delete_custom_battery(_, store):
     return store
 
 
+# ── Keep mirror store in sync with dropdown selection ─────────────────────────
+@callback(
+    Output("batt-selected-store", "data"),
+    Input("batt-group-dropdown",  "value"),
+    prevent_initial_call=True,
+)
+def sync_selected(value):
+    if not value:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
 # ── Rebuild dropdown whenever custom store changes ────────────────────────────
 @callback(
     Output("batt-dropdown-container", "children"),
-    Input("batt-custom-store", "data"),
+    Input("batt-custom-store",        "data"),
+    State("batt-selected-store",      "data"),
 )
-def rebuild_dropdown(custom_store):
-    custom_store = custom_store or {}
+def rebuild_dropdown(custom_store, current_selection):
+    custom_store      = custom_store or {}
+    current_selection = current_selection or [list(BATTERY_GROUPS.keys())[0]]
 
-    # Embedded batteries — plain label
-    embedded_opts = [{"label": k, "value": k} for k in BATTERY_GROUPS]
+    # Remove any selected items that no longer exist (e.g. after delete)
+    all_valid = set(BATTERY_GROUPS.keys()) | set(custom_store.keys())
+    current_selection = [v for v in current_selection if v in all_valid]
+    if not current_selection:
+        current_selection = [list(BATTERY_GROUPS.keys())[0]]
 
-    # Custom batteries — label includes a delete ✕ button inline
+    # Dropdown options
+    all_opts = (
+        [{"label": k, "value": k} for k in BATTERY_GROUPS] +
+        [{"label": k, "value": k} for k in sorted(custom_store.keys())]
+    )
+
+    # Custom battery delete-button list below the dropdown
     custom_items = []
     for cname in sorted(custom_store.keys()):
-        rates = ", ".join(f'{e["discharge_mA"]:.0f}mA'
-                          for e in custom_store[cname])
+        rates = ", ".join(f'{e["discharge_mA"]:.0f}mA' for e in custom_store[cname])
         custom_items.append(
             html.Div([
                 html.Div([
                     html.Span(cname, className="small fw-bold",
                               style={"color": "#f8f9fa"}),
                     html.Br(),
-                    html.Span(f"Custom · {rates}",
-                              className="small",
+                    html.Span(f"Custom · {rates}", className="small",
                               style={"color": "#adb5bd", "fontSize": "0.75rem"}),
                 ], style={"flex": 1}),
                 html.Button(
@@ -908,41 +930,27 @@ def rebuild_dropdown(custom_store):
                     id={"type": "batt-delete-btn", "index": cname},
                     n_clicks=0,
                     style={
-                        "background":    "#dc3545",
-                        "color":         "white",
-                        "border":        "none",
-                        "borderRadius":  "4px",
-                        "width":         "22px",
-                        "height":        "22px",
-                        "lineHeight":    "20px",
-                        "textAlign":     "center",
-                        "padding":       "0",
-                        "cursor":        "pointer",
-                        "fontWeight":    "bold",
-                        "fontSize":      "0.7rem",
-                        "flexShrink":    0,
+                        "background": "#dc3545", "color": "white",
+                        "border": "none", "borderRadius": "4px",
+                        "width": "22px", "height": "22px",
+                        "lineHeight": "20px", "textAlign": "center",
+                        "padding": "0", "cursor": "pointer",
+                        "fontWeight": "bold", "fontSize": "0.7rem",
+                        "flexShrink": 0,
                     }
                 ),
-            ], style={
-                "display":        "flex",
-                "alignItems":     "center",
-                "justifyContent": "space-between",
-                "padding":        "2px 0",
-            })
+            ], style={"display": "flex", "alignItems": "center",
+                      "justifyContent": "space-between", "padding": "2px 0"})
         )
-
-    # Build the dropdown options (embedded only — custom shown as list below)
-    all_opts = embedded_opts + [{"label": k, "value": k} for k in sorted(custom_store.keys())]
 
     return html.Div([
         dcc.Dropdown(
             id="batt-group-dropdown",
             options=all_opts,
-            value=[list(BATTERY_GROUPS.keys())[0]],
+            value=current_selection,   # restore previous selection
             multi=True,
             placeholder="Select one or more batteries...",
             style={"color": "#000"},
         ),
-        # Custom battery list with delete buttons (shown below dropdown)
         html.Div(custom_items, className="mt-2") if custom_items else html.Div(),
     ])
