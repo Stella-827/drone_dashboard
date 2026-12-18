@@ -598,6 +598,7 @@ layout = html.Div([
 
     # Clientside callback — moves glider + updates store (no round-trip)
     dcc.Store(id="_pill-dummy"),
+    dcc.Store(id="_skel-dummy"),
 
     # ── Skeleton + content area ───────────────────────────────────────────────
     html.Div([
@@ -720,12 +721,11 @@ dash.clientside_callback(
         return window.dash_clientside.no_update;
     }
     """,
-    Output("_pill-dummy", "data"),
+    Output("_skel-dummy", "data"),
     Input("batt-load-btn",    "n_clicks"),
     Input("batt-active-tab",  "data"),
     Input("batt-tab-content", "children"),
     prevent_initial_call=False,
-    allow_duplicate=True,
 )
 
 
