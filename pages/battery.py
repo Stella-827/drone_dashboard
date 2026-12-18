@@ -1,5 +1,5 @@
 import dash
-from dash import dcc, html, Input, Output, State, callback, dash_table
+from dash import dcc, html, Input, Output, State, callback, dash_table, ctx, ALL
 import dash_bootstrap_components as dbc
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -391,34 +391,190 @@ def tbl_summary(records: list) -> list:
     return rows
 
 
+# ── Custom battery: build synthetic record from summary values ────────────────
+
+def synthetic_record(name, discharge_mA, capacity_mAh, energy_mWh,
+                     avg_voltage_V, duration_s, max_charge_V):
+    """
+    Build a fake record dict from manually-entered summary stats.
+    Generates idealised linear discharge/charge DataFrames for plotting.
+    """
+    n = 200  # number of synthetic points
+
+    # Discharge: linear voltage drop from avg+offset to avg-offset over capacity
+    v_start = avg_voltage_V * 1.05
+    v_end   = avg_voltage_V * 0.85
+    Q_dis   = np.linspace(0, capacity_mAh, n)
+    V_dis   = np.linspace(v_start, v_end, n)
+    t_dis   = np.linspace(0, duration_s, n)
+    I_dis   = np.full(n, -discharge_mA)   # negative = discharge convention
+
+    discharge_df = pd.DataFrame({
+        "time/s":        t_dis,
+        "Ewe/V":         V_dis,
+        "control/V/mA":  I_dis,
+        "Q discharge/mA.h": Q_dis,
+    })
+
+    # Charge: linear voltage rise from v_end back to max_charge_V
+    Q_chg = np.linspace(0, capacity_mAh * 0.95, n)
+    V_chg = np.linspace(avg_voltage_V * 0.9, max_charge_V, n)
+    I_chg = np.full(n, discharge_mA * 0.5)  # positive = charge
+
+    charge_df = pd.DataFrame({
+        "time/s":        np.linspace(0, duration_s * 1.8, n),
+        "Ewe/V":         V_chg,
+        "control/V/mA":  I_chg,
+        "Q charge/mA.h": Q_chg,
+    })
+
+    t_h  = duration_s / 3600.0
+    P_mW = energy_mWh / t_h if t_h > 0 else discharge_mA * avg_voltage_V
+
+    return {
+        "battery":      name,
+        "label":        f"{name} {discharge_mA:.0f}mA",
+        "discharge_mA": float(discharge_mA),
+        "df_charge":    charge_df,
+        "df_discharge": discharge_df,
+        "energy_mWh":   float(energy_mWh),
+        "max_voltage":  float(max_charge_V),
+        "power_mW":     float(P_mW),
+        "time_col":     "time/s",
+        "volt_col":     "Ewe/V",
+        "current_col":  "control/V/mA",
+        "custom":       True,
+    }
+
+
 # ── Layout ────────────────────────────────────────────────────────────────────
 
+# Input field helper
+def _num_input(id_, placeholder, step=None):
+    return dbc.Input(
+        id=id_, type="number", placeholder=placeholder,
+        step=step or "any", size="sm", className="mb-2",
+        style={"backgroundColor": "#2b3035", "color": "#f8f9fa",
+               "border": "1px solid #495057", "borderRadius": "6px"}
+    )
+
 layout = html.Div([
-    # OPT 4: Store pre-computed figure JSON + scalar values only
+    # Stores
     dcc.Store(id="batt-figs-store"),
+    dcc.Store(id="batt-custom-store", data={}),   # {name: [record, ...]}
 
     html.H4("🔋 Battery Characterization", className="mb-3"),
 
+    # ── Top control row ────────────────────────────────────────────────────
     dbc.Row([
+        # Saved battery multi-select dropdown
         dbc.Col([
-            html.Label("Select Batteries (select multiple to overlay):", className="fw-bold"),
-            dcc.Dropdown(
-                id="batt-group-dropdown",
-                options=[{"label": k, "value": k} for k in BATTERY_GROUPS],
-                value=[list(BATTERY_GROUPS.keys())[0]],
-                multi=True,          # ← multi-select enabled
-                placeholder="Select one or more batteries...",
-                style={"color": "#000"}
-            ),
-        ], width=5),
+            html.Label("Select Batteries:", className="fw-bold mb-1"),
+            html.Div(id="batt-dropdown-container"),   # rebuilt when custom store changes
+        ], width=4),
+
+        # Load button
         dbc.Col([
             dbc.Button("Load / Refresh Data", id="batt-load-btn",
                        color="primary", className="mt-4"),
-        ], width=3),
+        ], width="auto", className="d-flex align-items-end pb-1"),
+
+        # ── Add Custom Battery collapsible panel ───────────────────────────
+        dbc.Col([
+            dbc.Button(
+                [html.Span("➕ Add Custom Battery"),
+                 html.Span(" ▾", id="batt-add-caret", style={"fontSize": "0.8em"})],
+                id="batt-add-toggle",
+                color="secondary",
+                className="mt-4",
+                style={"borderRadius": "999px"},
+            ),
+            # The collapsible panel — appears directly below the button
+            dbc.Collapse(
+                html.Div([
+                    # Arrow pointer
+                    html.Div(style={
+                        "width": 0, "height": 0,
+                        "borderLeft": "8px solid transparent",
+                        "borderRight": "8px solid transparent",
+                        "borderBottom": "8px solid #495057",
+                        "marginLeft": "20px",
+                    }),
+                    html.Div([
+                        html.Div("Battery Name", className="small fw-bold mb-1 mt-2",
+                                 style={"color": "#adb5bd"}),
+                        dbc.Input(
+                            id="cust-name", type="text",
+                            placeholder="e.g. MyBattery 500mg",
+                            size="sm", className="mb-2",
+                            style={"backgroundColor": "#2b3035", "color": "#f8f9fa",
+                                   "border": "1px solid #495057", "borderRadius": "6px"}
+                        ),
+
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div("Discharge Rate (mA)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-rate", "e.g. 150"),
+                            ], width=6),
+                            dbc.Col([
+                                html.Div("Total Capacity (mAh)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-capacity", "e.g. 10.5"),
+                            ], width=6),
+                        ], className="g-2"),
+
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div("Total Energy (mWh)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-energy", "e.g. 37.2"),
+                            ], width=6),
+                            dbc.Col([
+                                html.Div("Avg Discharge Voltage (V)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-voltage", "e.g. 3.7", step=0.01),
+                            ], width=6),
+                        ], className="g-2"),
+
+                        dbc.Row([
+                            dbc.Col([
+                                html.Div("Discharge Duration (s)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-duration", "e.g. 240"),
+                            ], width=6),
+                            dbc.Col([
+                                html.Div("Max Charge Voltage (V)", className="small fw-bold mb-1",
+                                         style={"color": "#adb5bd"}),
+                                _num_input("cust-maxv", "e.g. 4.2", step=0.01),
+                            ], width=6),
+                        ], className="g-2"),
+
+                        dbc.Button("Upload", id="batt-upload-btn",
+                                   color="primary", size="sm",
+                                   className="w-100 mt-1",
+                                   style={"borderRadius": "999px"}),
+                        html.Div(id="batt-upload-status",
+                                 className="small mt-2 text-center",
+                                 style={"color": "#adb5bd"}),
+                    ], style={
+                        "backgroundColor": "#2b3035",
+                        "border":          "1px solid #495057",
+                        "borderRadius":    "0.5rem",
+                        "padding":         "12px 14px",
+                        "minWidth":        "360px",
+                    }),
+                ], style={"position": "absolute", "zIndex": 1050, "marginTop": "2px"}),
+                id="batt-add-collapse",
+                is_open=False,
+            ),
+        ], width="auto", className="position-relative"),
+
+        # Status text
         dbc.Col([
             html.Div(id="batt-status", className="mt-4 text-muted small"),
-        ], width=4),
-    ], className="mb-4"),
+        ], width=True),
+    ], className="mb-4 align-items-start"),
 
     # ── Pill glider tab bar ───────────────────────────────────────────────────
     html.Div([
@@ -523,35 +679,60 @@ dash.clientside_callback(
     Output("batt-status", "children"),
     Input("batt-load-btn", "n_clicks"),
     State("batt-group-dropdown", "value"),
+    State("batt-custom-store", "data"),
     prevent_initial_call=True,
 )
-def load_data(n_clicks, group_names):
+def load_data(n_clicks, group_names, custom_store):
     # group_names is a list (multi=True) or None
     if not group_names:
         return {}, "No battery selected."
 
-    # Normalise to list in case a single string slips through
     if isinstance(group_names, str):
         group_names = [group_names]
 
+    custom_store = custom_store or {}
+    EMBEDDED_KEYS = set(BATTERY_GROUPS.keys())
+
     all_records = []
     statuses    = []
+
     for gname in group_names:
-        try:
-            recs = load_battery_group(gname)
-            if recs:
-                all_records.extend(recs)
-                statuses.append(f"✅ {gname}: {len(recs)} rates")
+        if gname in EMBEDDED_KEYS:
+            # Embedded battery — fetch from Google Sheets
+            try:
+                recs = load_battery_group(gname)
+                if recs:
+                    all_records.extend(recs)
+                    statuses.append(f"✅ {gname}: {len(recs)} rates")
+                else:
+                    statuses.append(f"⚠️ {gname}: no data")
+            except Exception as e:
+                statuses.append(f"❌ {gname}: {e}")
+        else:
+            # Custom battery — reconstruct records from stored summary data
+            if gname in custom_store:
+                for entry in custom_store[gname]:
+                    try:
+                        rec = synthetic_record(
+                            name         = gname,
+                            discharge_mA = entry["discharge_mA"],
+                            capacity_mAh = entry["capacity_mAh"],
+                            energy_mWh   = entry["energy_mWh"],
+                            avg_voltage_V= entry["avg_voltage_V"],
+                            duration_s   = entry["duration_s"],
+                            max_charge_V = entry["max_charge_V"],
+                        )
+                        all_records.append(rec)
+                    except Exception as e:
+                        statuses.append(f"❌ {gname} entry: {e}")
+                statuses.append(f"✅ {gname} (custom): {len(custom_store[gname])} rates")
             else:
-                statuses.append(f"⚠️ {gname}: no data")
-        except Exception as e:
-            statuses.append(f"❌ {gname}: {e}")
+                statuses.append(f"⚠️ {gname}: not found")
 
     if not all_records:
         return {}, " | ".join(statuses)
 
     try:
-        # OPT 4: Build all figures once; store as JSON strings
         store = {
             "fig_cap": pio.to_json(fig_capacity(all_records)),
             "fig_vt":  pio.to_json(fig_voltage_time(all_records)),
@@ -613,3 +794,155 @@ def render_tab(active_tab, store):
             ],
         )
     return html.Div("Unknown tab.")
+
+
+# ── Toggle "Add Custom Battery" collapse ──────────────────────────────────────
+@callback(
+    Output("batt-add-collapse", "is_open"),
+    Output("batt-add-caret",    "children"),
+    Input("batt-add-toggle",    "n_clicks"),
+    State("batt-add-collapse",  "is_open"),
+    prevent_initial_call=True,
+)
+def toggle_add_panel(n, is_open):
+    new_open = not is_open
+    caret    = " ▴" if new_open else " ▾"
+    return new_open, caret
+
+
+# ── Upload custom battery to store ───────────────────────────────────────────
+@callback(
+    Output("batt-custom-store",   "data",     allow_duplicate=True),
+    Output("batt-upload-status",  "children"),
+    Output("cust-name",           "value"),
+    Output("cust-rate",           "value"),
+    Output("cust-capacity",       "value"),
+    Output("cust-energy",         "value"),
+    Output("cust-voltage",        "value"),
+    Output("cust-duration",       "value"),
+    Output("cust-maxv",           "value"),
+    Input("batt-upload-btn",      "n_clicks"),
+    State("cust-name",            "value"),
+    State("cust-rate",            "value"),
+    State("cust-capacity",        "value"),
+    State("cust-energy",          "value"),
+    State("cust-voltage",         "value"),
+    State("cust-duration",        "value"),
+    State("cust-maxv",            "value"),
+    State("batt-custom-store",    "data"),
+    prevent_initial_call=True,
+)
+def upload_custom_battery(_, name, rate, capacity, energy, voltage, duration, maxv, store):
+    nd    = dash.no_update
+    store = dict(store or {})
+
+    if not name or not name.strip():
+        return store, "⚠ Battery name required.", nd, nd, nd, nd, nd, nd, nd
+    missing = [f for f, v in [("Discharge Rate", rate), ("Capacity", capacity),
+                               ("Energy", energy), ("Avg Voltage", voltage),
+                               ("Duration", duration), ("Max Charge V", maxv)] if v is None]
+    if missing:
+        return store, f"⚠ Missing: {', '.join(missing)}", nd, nd, nd, nd, nd, nd, nd
+
+    name = name.strip()
+    entry = {
+        "discharge_mA":   float(rate),
+        "capacity_mAh":   float(capacity),
+        "energy_mWh":     float(energy),
+        "avg_voltage_V":  float(voltage),
+        "duration_s":     float(duration),
+        "max_charge_V":   float(maxv),
+    }
+    store.setdefault(name, [])
+    # Avoid duplicate discharge rates for same battery
+    store[name] = [e for e in store[name] if e["discharge_mA"] != entry["discharge_mA"]]
+    store[name].append(entry)
+    store[name].sort(key=lambda e: e["discharge_mA"])
+
+    return store, f"✅ Saved {name} @ {rate:.0f} mA", "", None, None, None, None, None, None
+
+
+# ── Delete custom battery from store ─────────────────────────────────────────
+@callback(
+    Output("batt-custom-store", "data", allow_duplicate=True),
+    Input({"type": "batt-delete-btn", "index": ALL}, "n_clicks"),
+    State("batt-custom-store", "data"),
+    prevent_initial_call=True,
+)
+def delete_custom_battery(_, store):
+    store     = dict(store or {})
+    triggered = ctx.triggered_id
+    if triggered and isinstance(triggered, dict):
+        store.pop(triggered.get("index", ""), None)
+    return store
+
+
+# ── Rebuild dropdown whenever custom store changes ────────────────────────────
+@callback(
+    Output("batt-dropdown-container", "children"),
+    Input("batt-custom-store", "data"),
+)
+def rebuild_dropdown(custom_store):
+    custom_store = custom_store or {}
+
+    # Embedded batteries — plain label
+    embedded_opts = [{"label": k, "value": k} for k in BATTERY_GROUPS]
+
+    # Custom batteries — label includes a delete ✕ button inline
+    custom_items = []
+    for cname in sorted(custom_store.keys()):
+        rates = ", ".join(f'{e["discharge_mA"]:.0f}mA'
+                          for e in custom_store[cname])
+        custom_items.append(
+            html.Div([
+                html.Div([
+                    html.Span(cname, className="small fw-bold",
+                              style={"color": "#f8f9fa"}),
+                    html.Br(),
+                    html.Span(f"Custom · {rates}",
+                              className="small",
+                              style={"color": "#adb5bd", "fontSize": "0.75rem"}),
+                ], style={"flex": 1}),
+                html.Button(
+                    "✕",
+                    id={"type": "batt-delete-btn", "index": cname},
+                    n_clicks=0,
+                    style={
+                        "background":    "#dc3545",
+                        "color":         "white",
+                        "border":        "none",
+                        "borderRadius":  "4px",
+                        "width":         "22px",
+                        "height":        "22px",
+                        "lineHeight":    "20px",
+                        "textAlign":     "center",
+                        "padding":       "0",
+                        "cursor":        "pointer",
+                        "fontWeight":    "bold",
+                        "fontSize":      "0.7rem",
+                        "flexShrink":    0,
+                    }
+                ),
+            ], style={
+                "display":        "flex",
+                "alignItems":     "center",
+                "justifyContent": "space-between",
+                "padding":        "2px 0",
+            })
+        )
+
+    # Build the dropdown options (embedded only — custom shown as list below)
+    all_opts = embedded_opts + [{"label": k, "value": k} for k in sorted(custom_store.keys())]
+
+    return html.Div([
+        dcc.Dropdown(
+            id="batt-group-dropdown",
+            options=all_opts,
+            value=[list(BATTERY_GROUPS.keys())[0]],
+            multi=True,
+            placeholder="Select one or more batteries...",
+            style={"color": "#000"},
+        ),
+        # Custom battery list with delete buttons (shown below dropdown)
+        html.Div(custom_items, className="mt-2") if custom_items else html.Div(),
+    ])
